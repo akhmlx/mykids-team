@@ -314,8 +314,19 @@ function viewHome(){
       D.checklist.map(x => '<button class="item" data-a="doItem" data-v="'+esc(x.key)+'" style="border:0;border-top:1px solid var(--line);background:none;width:100%;text-align:left;cursor:pointer">'+
         (x.done ? '<div class="dot ok">'+IC.tick+'</div>' : '<div class="dot todo"></div>')+
         '<div class="col" style="flex:1;gap:1px"><b style="font-size:15px">'+esc(x.title)+'</b><span class="small muted">'+esc(x.sub)+'</span></div>'+
-        (x.time ? '<span class="small" style="font-weight:800;color:var(--violet)">'+esc(x.time)+'</span>' : '')+'</button>').join('')+'</div>';
+        (x.time ? '<span class="small" style="font-weight:800;color:var(--violet);text-align:right;max-width:70px">'+esc(hm(x.time) || 'весь день')+'</span>' : '')+'</button>').join('')+'</div>';
   }
+  const sched = (D.schedule||[]).length ? (() => {
+    const now = D.date===S.today ? nowHM() : '';
+    const cur = (D.schedule||[]).findIndex((b,i,a) => { const from = b.from, to = b.to || (a[i+1] && a[i+1].from) || '23:59'; return now && hm(from) && now >= hm(from) && now < hm(to); });
+    return '<div class="card" style="gap:2px"><div class="between" style="margin-bottom:6px"><h2>Распорядок дня</h2><span class="small muted" style="font-weight:800">'+(D.weekend?'выходной':'будний')+'</span></div>'+
+      D.schedule.map((b,i) => { const open = S.schOpen===i, isCur = i===cur;
+        return '<div style="border-top:1px solid var(--line);'+(isCur?'background:var(--violet-l);margin:0 -10px;padding:0 10px;border-radius:12px;':'')+'">'+
+          '<button data-a="schOpen" data-v="'+i+'" class="row" style="border:0;background:none;width:100%;text-align:left;cursor:pointer;padding:10px 0;align-items:flex-start" aria-expanded="'+open+'">'+
+          '<span class="small" style="font-weight:800;color:var(--violet);min-width:92px">'+esc(b.time)+'</span><span class="col" style="flex:1;gap:2px"><b style="font-size:15px">'+esc(b.title)+'</b>'+(isCur?'<span class="small" style="color:var(--violet);font-weight:800">Сейчас</span>':'')+'</span>'+
+          (b.details.length ? '<span class="muted" aria-hidden="true">'+(open?'▲':'▼')+'</span>' : '')+'</button>'+
+          (open && b.details.length ? '<ul style="margin:0 0 10px 92px;padding-left:16px;font-size:14px;line-height:1.45;color:#4A4660">'+b.details.map(x => '<li>'+esc(x)+'</li>').join('')+'</ul>' : '')+'</div>'; }).join('')+'</div>';
+  })() : '';
   const tasks = D.tasks.length ? '<button class="card" data-a="sub" data-v="tasks" style="border:0;text-align:left;cursor:pointer;color:var(--ink)"><div class="between"><h2>Задачи от руководителей</h2><span class="tag t-bad">'+D.tasks.length+'</span></div>'+
     D.tasks.map(t => '<div class="between small"><span style="font-weight:700">'+esc(t.title)+'</span>'+(t.due?'<span class="muted" style="flex-shrink:0">до '+esc(short(t.due))+'</span>':'')+'</div>').join('')+'</button>' : '';
   const bq = '<button class="card" data-a="tab" data-v="banquets" style="border:0;text-align:left;cursor:pointer;color:var(--ink)"><div class="between"><h2>Банкеты сегодня</h2><span class="small" style="font-weight:800;color:var(--violet)">Все →</span></div>'+
@@ -325,7 +336,7 @@ function viewHome(){
   const salary = '<button class="card dark" data-a="sub" data-v="salary" style="border:0;text-align:left;cursor:pointer"><div class="between"><h2>Моя зарплата · '+esc(MON_NOM[Number(sal.month.slice(5))-1])+'</h2><span class="small" style="font-weight:800;color:#CFC8F2">Подробно →</span></div>'+
     (sal.ratesSet ? '<div class="big" style="font-size:24px">'+fmt(sal.total)+' ₸</div>' : '<div style="font-size:15px;color:#CFC8F2">Ставки ещё не внесены</div>')+
     '<span style="font-size:14px;color:#CFC8F2">'+String(sal.hours).replace('.',',')+' ч · '+sal.banquets+' банкет'+plural(sal.banquets,'','а','ов')+'</span></button>';
-  return head+shift+quick+todo+tasks+bq+salary;
+  return head+shift+quick+todo+sched+tasks+bq+salary;
 }
 function plural(n, one, few, many){ n = Math.abs(n)%100; const n1 = n%10; if(n>10&&n<20) return many; if(n1>1&&n1<5) return few; if(n1===1) return one; return many; }
 
@@ -434,6 +445,7 @@ function viewBanquets(){
       '<button class="btn sm" data-a="timing" data-v="'+esc(b.id)+'">Тайминг</button></div></div></div>';
   }).join('');
 }
+function hm(t){ const m = /^(\d{1,2}):(\d{2})/.exec(String(t||'')); return m ? ('0'+m[1]).slice(-2)+':'+m[2] : ''; }
 function nowHM(){ const d = new Date(); return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2); }
 
 /* --- база знаний --- */
@@ -524,15 +536,15 @@ function viewSalary(){
   let html = back()+'<span class="sub">'+esc(S.me.name)+'</span><h1>Моя зарплата</h1><div class="seg"><button class="'+(m===cur?'on':'')+'" data-a="month" data-v="'+cur+'">'+esc(MON_NOM[Number(cur.slice(5))-1])+'</button><button class="'+(m===prev?'on':'')+'" data-a="month" data-v="'+prev+'">'+esc(MON_NOM[Number(prev.slice(5))-1])+'</button></div>';
   if(!D) return html+loading();
   html += '<div class="card dark"><span class="small" style="font-weight:800;letter-spacing:.04em;color:#CFC8F2">НАЧИСЛЕНО ЗА МЕСЯЦ</span>'+
-    (D.ratesSet ? '<span class="big" style="font-size:32px">'+fmt(D.total)+' ₸</span>' : '<span style="font-size:16px">Ставки ещё не внесены — сумма появится, когда их добавят</span>')+
+    (D.ratesSet ? '<span class="big" style="font-size:32px">'+fmt(D.total)+' ₸</span>' : '<span style="font-size:16px">Для твоего парка ещё нет часовой ставки в таблице</span>')+
     '<span class="small" style="color:#CFC8F2">Растёт после каждой закрытой смены и подтверждённого банкета</span></div>';
   const confirmed = D.banquets.filter(b => b.status==='confirmed');
   html += '<div class="grid3"><div class="tile"><b>'+String(D.hours).replace('.',',')+' ч</b><span>на сменах</span></div><div class="tile"><b>'+D.shifts+'</b><span>смен</span></div><div class="tile"><b>'+confirmed.length+'</b><span>банкет'+plural(confirmed.length,'','а','ов')+'</span></div></div>';
   html += '<div class="card" style="gap:0"><h2 style="margin-bottom:6px">Из чего сложилось</h2>'+
     '<div class="between" style="padding:10px 0;border-top:1px solid var(--line)"><div class="col"><b>Часы на сменах</b><span class="small muted">'+String(D.hours).replace('.',',')+' ч × '+fmt(D.hourly)+' ₸</span></div><b>'+fmt(D.hoursPay)+' ₸</b></div>'+
     '<div class="between" style="padding:10px 0;border-top:1px solid var(--line)"><div class="col"><b>Банкеты</b><span class="small muted">'+confirmed.length+' подтверждено по прайсу</span></div><b>'+fmt(D.banquetsPay)+' ₸</b></div></div>';
-  if(D.banquets.length) html += '<div class="card" style="gap:0"><h2 style="margin-bottom:6px">Банкеты</h2>'+D.banquets.map(b => '<div class="between" style="padding:10px 0;border-top:1px solid var(--line)"><div class="col"><b style="font-size:15px">'+esc(b.title)+'</b><span class="small muted">'+esc(short(b.date))+' · '+esc(b.pack||'')+'</span></div>'+
-    (b.status==='confirmed' ? '<b style="color:var(--ok)">+'+fmt(b.pay)+' ₸</b>' : b.status==='pending' ? '<span class="tag t-warn">ждёт</span>' : '<span class="tag t-bad">не засчитан</span>')+'</div>').join('')+'</div>';
+  if(D.banquets.length) html += '<div class="card" style="gap:0"><h2 style="margin-bottom:6px">Банкеты</h2>'+D.banquets.map(b => '<div class="between" style="padding:10px 0;border-top:1px solid var(--line);align-items:flex-start"><div class="col"><b style="font-size:15px">'+esc(b.title)+'</b><span class="small muted">'+esc(short(b.date))+' · '+esc((b.parts||[]).map(p => p.name+' '+fmt(p.amount)+' ₸').join(', ') || b.pack || '')+'</span></div>'+
+    (b.status==='confirmed' ? '<b style="color:var(--ok);flex-shrink:0">+'+fmt(b.pay)+' ₸</b>' : b.status==='pending' ? '<span class="tag t-warn">ждёт · '+fmt(b.expected)+' ₸</span>' : '<span class="tag t-bad">не засчитан</span>')+'</div>').join('')+'</div>';
   html += '<p class="small muted">Часы считаются по отметкам прихода и ухода. Если забыл(а) отметить уход — смена не посчитается, напиши старшему.</p>';
   return html;
 }
@@ -731,6 +743,7 @@ const A = {
     S.report = {type:null, kids:10, photos:[], checks:[]}; haptic('success'); toast('Отчёт отправлен ✅'); go('home');
   }),
 
+  schOpen: d => { const i = Number(d.v); S.schOpen = S.schOpen===i ? null : i; render(); },
   banRange: d => { S.banRange = d.v; S.data.banquets = null; render(); load(); },
   timing: d => { S.timing = S.timing===d.v ? null : d.v; render(); },
   banDone: d => confirmBox('Отметить банкет как проведённый? Старший получит уведомление и подтвердит.', () => run('Отмечаем…', async () => { await api('banquetDone',{id:d.v}); haptic('success'); toast('Отмечено. Ждём подтверждения старшего'); await load(); })),
