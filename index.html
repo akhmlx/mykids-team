@@ -558,10 +558,13 @@ function viewSwap(){
   const date = W.date || (D.shifts[0] && D.shifts[0].date) || S.today;
   html += '<div class="card">'+(D.shifts.length ? '<label class="f">Какая смена<select class="inp" id="swShift" data-c="swShift">'+D.shifts.map(s => '<option value="'+esc(s.id)+'"'+(W.shiftId===s.id?' selected':'')+'>'+esc(human(s.date))+' · '+esc(s.start)+'–'+esc(s.end)+'</option>').join('')+'</select></label>' :
     '<label class="f">Дата<input class="inp" type="date" id="swDate" value="'+esc(date)+'"></label><span class="small muted">Смен в графике пока нет — выбери дату</span>');
-  if(W.type==='swap'){ const free = D.people.filter(p => !p.busy.includes(date));
-    html += '<label class="f">Кто заменит<select class="inp" id="swRepl"><option value="">Пусть найдёт старший</option>'+free.map(p => '<option value="'+esc(p.tgId)+'">'+esc(p.name)+' (свободен(на))</option>').join('')+'</select></label>'; }
-  html += '<label class="f">Причина<textarea class="inp" id="swReason" placeholder="Коротко, почему">'+esc(W.reason||'')+'</textarea></label>';
-  if(W.type==='sick') html += W.photo ? '<div class="photos"><img src="data:image/jpeg;base64,'+W.photo+'" alt=""></div>' : '<button class="addph" style="width:100%;height:52px" data-a="swPhoto">+ Фото справки (можно позже)</button>';
+  if(W.type==='swap'){
+    const ppl = D.people.slice().sort((a,b) => (a.busy.includes(date)-b.busy.includes(date)) || a.name.localeCompare(b.name,'ru'));
+    html += '<label class="f"><span>Кто заменит <b style="color:var(--bad)">*</b></span><select class="inp" id="swRepl"><option value="">Выбери аниматора</option>'+ppl.map(p => '<option value="'+esc(p.tgId)+'"'+(W.repl===p.tgId?' selected':'')+'>'+esc(p.name)+(p.busy.includes(date)?' · в этот день на смене':' · свободен(на)')+'</option>').join('')+'</select></label>'+
+      (ppl.length ? '' : '<span class="small muted">В приложении пока нет других аниматоров твоего парка</span>');
+  }
+  html += '<label class="f">'+(W.type==='swap' ? 'Причина' : 'Комментарий (необязательно)')+'<textarea class="inp" id="swReason" placeholder="'+(W.type==='off'?'Например: семейные обстоятельства':W.type==='sick'?'Например: до какого числа больничный':'Коротко, почему')+'">'+esc(W.reason||'')+'</textarea></label>';
+  if(W.type==='sick') html += '<span class="small muted" style="font-weight:800">Справка <span style="color:var(--bad)">*</span></span>'+(W.photo ? '<div class="photos"><img src="data:image/jpeg;base64,'+W.photo+'" alt=""></div><button class="btn sm ghost" data-a="swPhoto">Переснять справку</button>' : '<button class="addph" style="width:100%;height:52px" data-a="swPhoto">+ Фото справки (обязательно)</button>');
   html += '</div><button class="btn block" data-a="sendSwap">Отправить старшему</button>';
   if(D.mine.length) html += '<div class="col" style="gap:6px"><span class="small muted" style="font-weight:800">Мои заявки</span>'+D.mine.map(r => '<div class="card" style="flex-direction:row;justify-content:space-between;padding:12px 14px"><b class="small">'+esc(r.type)+' · '+esc(short(r.date))+'</b>'+
     (r.status==='approved' ? '<span class="tag t-ok">Одобрено</span>' : r.status==='rejected' ? '<span class="tag t-bad">Отклонено</span>' : '<span class="tag t-warn">Ждёт решения</span>')+'</div>').join('')+'</div>';
@@ -766,9 +769,12 @@ const A = {
   swPhoto: () => { keepSwap(); pickPhotos('swap', false); },
   sendSwap: () => run('Отправляем…', async () => {
     keepSwap(); const W = S.swap, D = S.data.swap;
+    if(W.type==='swap' && !W.repl) throw new Error('Выбери, кто тебя заменит');
+    if(W.type==='swap' && !(W.reason||'').trim()) throw new Error('Напиши причину');
+    if(W.type==='sick' && !W.photo) throw new Error('Прикрепи фото справки');
     const s = D.shifts.find(x => x.id === W.shiftId) || D.shifts[0];
     const date = s ? s.date : val('swDate');
-    await api('submitRequest', {parkId:S.parkId, type:W.type, date, shiftId: s ? s.id : '', replacement: val('swRepl'), reason: W.reason, photo: W.photo || ''});
+    await api('submitRequest', {parkId:S.parkId, type:W.type, date, shiftId: s ? s.id : '', replacement: W.type==='swap' ? W.repl : '', reason: W.reason, photo: W.photo || ''});
     S.swap = {type:W.type}; haptic('success'); toast('Заявка отправлена старшему ✅'); S.data.swap = null; render(); await load();
   }),
 
@@ -813,7 +819,7 @@ const A = {
   approve: d => run('Подтверждаем…', async () => { await api('approve',{tgId:d.v, ok:true}); toast('Доступ открыт ✅'); await load(); }),
   reject: d => confirmBox('Отклонить заявку?', () => run('Сохраняем…', async () => { await api('approve',{tgId:d.v, ok:false}); await load(); })),
 };
-function keepSwap(){ const W = S.swap; if($('swReason')) W.reason = val('swReason'); if($('swShift')) W.shiftId = val('swShift'); if($('swDate')) W.date = val('swDate'); }
+function keepSwap(){ const W = S.swap; if($('swReason')) W.reason = val('swReason'); if($('swShift')) W.shiftId = val('swShift'); if($('swDate')) W.date = val('swDate'); if($('swRepl')) W.repl = val('swRepl'); }
 function keepInc(){ const I = S.inc; if($('incPlace')) I.place = val('incPlace'); if($('incText')) I.text = val('incText'); }
 function readBan(){ const F = S.banForm; F.date=val('bDate'); F.start=val('bStart'); F.end=val('bEnd'); F.title=val('bTitle'); F.kids=val('bKids'); F.pack=val('bPack'); F.extras=val('bExtras'); F.comment=val('bComment'); }
 function confirmBox(text, fn){ if(tg && tg.showConfirm && tg.isVersionAtLeast && tg.isVersionAtLeast('6.2')) tg.showConfirm(text, ok => { if(ok) fn(); }); else if(window.confirm(text)) fn(); }
