@@ -84,6 +84,24 @@ table.t thead th{font-size:12px;color:var(--muted)}
 .empty{color:var(--muted);text-align:center;padding:18px 8px}
 .center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:14px;padding:32px 24px}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
+.quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.quick button{position:relative;min-height:74px;border:0;border-radius:16px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:12px;font-weight:800;cursor:pointer;color:var(--ink)}
+.quick svg{width:22px;height:22px;color:var(--violet)}
+.quick .bad svg,.quick .bad{color:var(--bad)}
+.badge{position:absolute;top:6px;right:8px;min-width:18px;height:18px;border-radius:9px;background:var(--bad);color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center;padding:0 5px}
+.dot{width:28px;height:28px;flex-shrink:0;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.dot.ok{background:var(--ok-l);color:var(--ok)}
+.dot.todo{border:2px solid #C9C3E0}
+.mini{flex:1;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:2px;text-align:left}
+.back{align-self:flex-start;min-height:36px;display:flex;align-items:center;font-size:14px;font-weight:800;color:var(--violet);background:none;border:0;padding:0;cursor:pointer}
+.cat{border:0;border-radius:18px;padding:14px;min-height:96px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;text-align:left;cursor:pointer;color:var(--ink)}
+.kind{width:44px;height:40px;flex-shrink:0;border-radius:12px;background:var(--violet-l);color:var(--violet-d);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800}
+.progress{height:10px;border-radius:999px;background:#EEEBF7;overflow:hidden}
+.progress>div{height:100%;border-radius:999px}
+.opt{display:flex;align-items:center;gap:10px;min-height:48px;border:2px solid #E4E0F2;border-radius:12px;padding:8px 12px;background:#fff;cursor:pointer;text-align:left;width:100%;font-size:15px}
+.opt.on{border-color:var(--violet);background:var(--violet-l)}
+.chk{display:flex;gap:10px;align-items:center;font-size:15px;min-height:40px}
+.chk input{width:22px;height:22px;accent-color:var(--violet)}
 </style>
 </head>
 <body>
@@ -92,20 +110,22 @@ table.t thead th{font-size:12px;color:var(--muted)}
 <input type="file" id="fileSelfie" accept="image/*" capture="user" hidden>
 <input type="file" id="filePhotos" accept="image/*" multiple hidden>
 <script>
-// ▼▼▼ Вставь сюда адрес веб-приложения Apps Script (заканчивается на /exec) ▼▼▼
+// ▼▼▼ Адрес сервера Apps Script (заканчивается на /exec) ▼▼▼
 const API_URL = 'https://script.google.com/macros/s/AKfycbwZh2NE2Yh8he5rFMqq5g-mvYa9QnfoccSguJpXZl0Dn45OqmWoHjxGBo2-8pu7nr-Ptw/exec';
 // ▲▲▲
 
 const tg = window.Telegram && window.Telegram.WebApp;
 const INIT = (tg && tg.initData) || window.__INIT_DATA || '';
 const ROLE = {admin:'Руководитель',animator:'Аниматор',senior:'Старший аниматор',um:'УМ',supervisor:'Супервайзер',manager_dr:'Менеджер ДР',art:'Арт-менеджер'};
-const RTYPES = [['afisha','Афиша'],['cleaning','Уборка'],['duties','Обязанности'],['evening','Вечерний']];
-const LEADS = ['senior','um','supervisor'];
 const MON = ['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'];
+const MON_NOM = ['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
 const WD = ['вс','пн','вт','ср','чт','пт','сб'];
+const KB_CATS = [['Программы и шоу','#EDE8FF'],['Мастер-классы','#FFF4EA'],['Тех. карты','#E3F5EA'],['Музыка','#FFE9F1'],['Видео-уроки','#E4EEFF'],['Правила и стандарты','#FFF7D6']];
+const AV_COLORS = ['#FFD66B','#C9F0D8','#FFD3C2','#D6E4FF','#F3D1F4','#E6E1F7'];
 
-const S = { me:null, parks:[], seed:[], today:'', tab:null, parkId:null, date:null, data:{}, reg:{parkId:null, pick:null, other:false},
-  report:{type:'afisha', kids:10, photos:[]}, banForm:null, assign:null, returning:null, filter:'new', showAddShift:false };
+const S = { me:null, parks:[], seed:[], today:'', tab:null, sub:null, parkId:null, date:null, data:{}, reg:{parkId:null, pick:null, other:false},
+  report:{type:null, kids:10, photos:[], checks:[]}, banForm:null, assign:null, returning:null, filter:'new', showAddShift:false,
+  banRange:'today', shiftDay:'today', timing:null, afOpen:null, kbq:'', kbSection:null, lesson:null, quiz:null, swap:{type:'swap'}, inc:{type:'injury', urgent:true, photos:[]}, month:null };
 
 /* ---------- утилиты ---------- */
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -113,16 +133,20 @@ const $ = id => document.getElementById(id);
 const val = id => ($(id) ? $(id).value.trim() : '');
 function addDays(ds, n){ const d = new Date(ds+'T12:00:00Z'); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); }
 function human(ds){ if(!ds) return ''; const d = new Date(ds+'T12:00:00Z'); return d.getUTCDate()+' '+MON[d.getUTCMonth()]+', '+WD[d.getUTCDay()]; }
+function short(ds){ if(!ds) return ''; const d = new Date(ds+'T12:00:00Z'); return d.getUTCDate()+' '+MON[d.getUTCMonth()]; }
 function dayLabel(ds){ return ds===S.today ? 'Сегодня' : ds===addDays(S.today,1) ? 'Завтра' : human(ds); }
+function fmt(n){ return String(Math.round(Number(n)||0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
 function initials(n){ return esc(String(n||'?').trim().charAt(0).toUpperCase()); }
+function avColor(n){ let h = 0; String(n).split('').forEach(c => h = (h*31 + c.charCodeAt(0)) % 997); return AV_COLORS[h % AV_COLORS.length]; }
 function roles(){ return (S.me && S.me.roles) || []; }
 function isAdmin(){ return roles().includes('admin'); }
 function hasReal(...r){ return r.some(x => roles().includes(x)); }
 function can(...r){ return isAdmin() || hasReal(...r); }
+function onShiftRole(){ return hasReal('animator','senior'); }
 function myParks(){ return isAdmin() ? S.parks : S.parks.filter(p => S.me.parks.includes(p.id)); }
 function park(){ return S.parks.find(p => p.id === S.parkId) || {}; }
 function thumb(id){ return 'https://drive.google.com/thumbnail?id='+encodeURIComponent(id)+'&sz=w400'; }
-function openLink(u){ if(tg && tg.openLink) tg.openLink(u); else window.open(u,'_blank'); }
+function openLink(u){ if(!/^https?:\/\//i.test(u)) return; if(tg && tg.openLink) tg.openLink(u); else window.open(u,'_blank'); }
 function haptic(t){ try{ tg && tg.HapticFeedback && tg.HapticFeedback.notificationOccurred(t); }catch(e){} }
 
 let toastTimer;
@@ -137,7 +161,6 @@ async function api(action, data){
   if(!j.ok) throw new Error(j.error || 'Ошибка');
   return j.data;
 }
-
 async function run(msg, fn){ busy(msg); try { return await fn(); } catch(e){ toast(e.message || String(e), true); } finally { busy(null); } }
 
 function compress(file, max, q){
@@ -174,50 +197,55 @@ function getLocation(){
 /* ---------- иконки ---------- */
 const ic = d => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
 const IC = { home: ic('<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H10v6H4a1 1 0 0 1-1-1z"/>'), report: ic('<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 13l2 2 4-4"/>'),
-  cal: ic('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'), cake: ic('<path d="M4 21h16M5 21v-8h14v8M5 16c2.3 1.3 4.7 1.3 7 0s4.7-1.3 7 0M12 13V9"/>'),
+  cal: ic('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'), cake: ic('<path d="M4 21h16M5 21v-8h14v8M5 16c2.3 1.3 4.7 1.3 7 0s4.7-1.3 7 0M12 13V9M12 7a1.5 1.5 0 0 1-1.5-1.5C10.5 4.5 12 3 12 3s1.5 1.5 1.5 2.5A1.5 1.5 0 0 1 12 7z"/>'),
+  book: ic('<path d="M4 19V5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2 2 2 0 0 0 2 2h14"/>'),
   team: ic('<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 11a3 3 0 1 0 0-6M21 20c0-2.6-1.6-4.8-4-5.6"/>'), chart: ic('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
-  check: ic('<path d="M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>') };
+  check: ic('<path d="M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>'),
+  news: ic('<path d="M4 10v4h3l6 4V6L7 10zM17 9a4 4 0 0 1 0 6"/>'), learn: ic('<path d="M2 9l10-5 10 5-10 5zM6 11v5c3 2 9 2 12 0v-5"/>'),
+  swap: ic('<path d="M7 7h12l-3-3M17 17H5l3 3"/>'), alert: ic('<path d="M12 3l10 18H2zM12 10v4M12 17h.01"/>'),
+  tick: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>',
+  play: '<svg width="18" height="18" viewBox="0 0 24 24" fill="#1B1530" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>' };
 
 function tabs(){
-  const t = [];
-  if(hasReal('animator','senior')) t.push(['home','Главная',IC.home]);
-  if(can('um','supervisor','art')) t.push(['summary','Сводная',IC.chart]);
-  if(hasReal('animator','senior')) t.push(['report','Отчёт',IC.report]);
-  if(can(...LEADS,'art')) t.push(['review','Отчёты',IC.check]);
-  const ban = ['banquets','Банкеты',IC.cake], sh = ['shifts','Смены',IC.cal];
-  if(hasReal('manager_dr') && !hasReal('animator','senior')) t.push(ban, sh); else t.push(sh, ban);
-  if(can(...LEADS)) t.push(['team','Команда',IC.team]);
+  const t = [], shift = onShiftRole();
+  if(shift) t.push(['home','Главная',IC.home]);
+  if(isAdmin()) t.push(['summary','Сводная',IC.chart]);
+  if(shift) t.push(['report','Отчёт',IC.report]);
+  if(can('um','supervisor','art') && !shift) t.push(['review', hasReal('um','supervisor') && !isAdmin() ? 'Проверка' : 'Отчёты', IC.check]);
+  if(isAdmin() || shift) t.push(['shifts','Смены',IC.cal]);
+  if(isAdmin() || shift || hasReal('manager_dr')) t.push(['banquets','Банкеты',IC.cake]);
+  if(shift) t.push(['kb','База',IC.book]);
+  if(can('senior')) t.push(['team','Команда',IC.team]);
   return t;
 }
 
 /* ---------- отрисовка ---------- */
+const SUBS = { news:viewNews, learning:viewLearning, lesson:viewLesson, quiz:viewQuiz, salary:viewSalary, swap:viewSwap, incident:viewIncident, tasks:viewTasks, kbSection:viewKbSection, team:viewTeam, reviewList:viewReview };
 function render(){
   const app = $('app');
   if(!S.me) { app.innerHTML = S.parks.length ? viewRegister() : '<div class="center"><div class="big">My Kids</div><div class="muted">Загружаем…</div></div>'; return; }
   if(S.me.status === 'pending') { app.innerHTML = viewPending(); return; }
   if(S.me.status !== 'active') { app.innerHTML = viewRejected(); return; }
+  if(S.sub && SUBS[S.sub]) { app.innerHTML = '<div class="page" style="padding-bottom:40px">'+SUBS[S.sub]()+'</div>'; return; }
   const T = tabs();
+  if(!T.length){ app.innerHTML = '<div class="center"><h1>Нет разделов</h1><p class="muted">Для твоей роли экраны ещё в работе.</p></div>'; return; }
   if(!T.some(t => t[0] === S.tab)) S.tab = T[0][0];
-  const body = ({home:viewHome, summary:viewSummary, report:viewReport, review:viewReview, shifts:viewShifts, banquets:viewBanquets, team:viewTeam})[S.tab]();
-  app.innerHTML = '<div class="page">'+body+'</div><nav class="nav"><div class="in">'+T.map(t =>
+  const body = ({home:viewHome, summary:viewSummary, report:viewReport, review:viewReview, shifts:viewShifts, banquets:viewBanquets, team:viewTeam, kb:viewKb})[S.tab]();
+  const nav = T.length < 2 ? '' : '<nav class="nav"><div class="in">'+T.map(t =>
     '<button data-a="tab" data-v="'+t[0]+'" class="'+(t[0]===S.tab?'on':'')+'">'+t[2]+t[1]+'</button>').join('')+'</div></nav>';
+  app.innerHTML = '<div class="page">'+body+'</div>'+nav;
 }
 
-function header(title, sub){
+function header(title, sub, noPicker){
   const ps = myParks();
-  const picker = ps.length > 1 ? '<select class="inp" data-c="park" aria-label="Парк" style="width:auto;min-height:40px;border-radius:999px;font-weight:800">'+
+  const picker = !noPicker && ps.length > 1 ? '<select class="inp" data-c="park" aria-label="Парк" style="width:auto;min-height:40px;border-radius:999px;font-weight:800">'+
     ps.map(p => '<option value="'+esc(p.id)+'"'+(p.id===S.parkId?' selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select>' : '';
-  return '<div class="between" style="align-items:flex-end"><div class="col"><span class="sub">'+esc(sub || park().name || '')+'</span><h1>'+esc(title)+'</h1></div>'+picker+'</div>';
+  return '<div class="between" style="align-items:flex-end"><div class="col">'+(sub!==null?'<span class="sub">'+esc(sub || park().name || '')+'</span>':'')+'<h1>'+esc(title)+'</h1></div>'+picker+'</div>';
 }
-
-function dateBar(){
-  const d = S.date || S.today, t1 = addDays(S.today,1);
-  return '<div class="pills"><button class="pill '+(d===S.today?'on':'')+'" data-a="date" data-v="'+S.today+'">Сегодня</button>'+
-    '<button class="pill '+(d===t1?'on':'')+'" data-a="date" data-v="'+t1+'">Завтра</button>'+
-    '<input type="date" class="inp" data-c="date" value="'+esc(d)+'" aria-label="Дата" style="width:auto;min-height:40px;border-radius:999px;flex:1;min-width:140px"></div>';
-}
-
+function back(label){ return '<button class="back" data-a="closeSub">← '+esc(label||'Главная')+'</button>'; }
+function loading(){ return '<div class="empty">Загружаем…</div>'; }
 function statusTag(s){ return s==='accepted' ? '<span class="tag t-ok">Принят</span>' : s==='returned' ? '<span class="tag t-bad">Вернули</span>' : '<span class="tag t-warn">На проверке</span>'; }
+function avatar(name, size){ size = size||40; return '<div class="avatar" style="width:'+size+'px;height:'+size+'px;background:'+avColor(name)+';color:var(--ink)">'+initials(name)+'</div>'; }
 
 /* --- регистрация --- */
 function viewRegister(){
@@ -235,100 +263,138 @@ function viewRegister(){
   const p = S.parks.find(x => x.id === R.parkId);
   const people = S.seed.filter(s => s.parkId === R.parkId);
   const names = []; people.forEach(s => { const n = names.find(x => x.name === s.name); if(n) n.roles.push(s.role); else names.push({name:s.name, roles:[s.role]}); });
-  let html = '<div class="page"><button class="btn ghost sm" data-a="regBack" style="align-self:flex-start">← Другой парк</button><div class="col"><span class="sub">'+esc(p.name)+'</span><h1>Кто ты?</h1></div>';
+  let html = '<div class="page"><button class="back" data-a="regBack">← Другой парк</button><div class="col"><span class="sub">'+esc(p.name)+'</span><h1>Кто ты?</h1></div>';
   if(!R.other){
     html += '<div class="card">'+(names.length ? names.map(n => '<button class="item" data-a="regPick" data-v="'+esc(n.name)+'" style="border:0;border-top:1px solid var(--line);background:none;text-align:left;width:100%;cursor:pointer">'+
-      '<div class="avatar">'+initials(n.name)+'</div><div class="col" style="flex:1"><b>'+esc(n.name)+'</b><span class="small muted">'+n.roles.map(r=>esc(ROLE[r]||r)).join(', ')+'</span></div>'+
-      '<div class="check '+(R.pick===n.name?'on':'')+'">'+(R.pick===n.name?'✓':'')+'</div></button>').join('') : '<div class="empty">Список штата пуст</div>')+'</div>';
+      avatar(n.name)+'<div class="col" style="flex:1"><b>'+esc(n.name)+'</b><span class="small muted">'+n.roles.map(r=>esc(ROLE[r]||r)).join(', ')+'</span></div>'+
+      '<div class="check '+(R.pick===n.name?'on':'')+'">'+(R.pick===n.name?'✓':'')+'</div></button>').join('') : '<div class="empty">Список пуст</div>')+'</div>';
     html += R.pick ? '<button class="btn block" data-a="regSeed">Это я — отправить заявку</button>' : '';
     html += '<button class="btn light block" data-a="regOther">Меня нет в списке — я аниматор</button>';
   } else {
     html += '<div class="card"><label class="f">Имя и фамилия<input class="inp" id="regName" autocomplete="name" placeholder="Например: Арман Нурланов"></label>'+
       '<button class="btn block" data-a="regAnimator">Отправить заявку</button></div><button class="btn ghost block" data-a="regOther">← Назад к списку</button>';
   }
-  return html+'<p class="small muted">После заявки старший или Айша подтвердит доступ — придёт сообщение от бота.</p></div>';
+  return html+'<p class="small muted">После заявки старший подтвердит доступ — придёт сообщение от бота.</p></div>';
 }
-function viewPending(){ return '<div class="center"><div class="big">⏳</div><h1>Заявка отправлена</h1><p class="muted">'+esc(S.me.name)+', ждём подтверждения от старшего или Айши. Бот напишет, когда доступ откроется.</p><button class="btn" data-a="reload">Проверить ещё раз</button></div>'; }
+function viewPending(){ return '<div class="center"><div class="big">⏳</div><h1>Заявка отправлена</h1><p class="muted">'+esc(S.me.name)+', ждём подтверждения. Бот напишет, когда доступ откроется.</p><button class="btn" data-a="reload">Проверить ещё раз</button></div>'; }
 function viewRejected(){ return '<div class="center"><h1>Заявка отклонена</h1><p class="muted">Если это ошибка, напиши своему старшему или подай заявку снова.</p><button class="btn" data-a="reapply">Подать заново</button></div>'; }
+
+/* ========== АНИМАТОР ========== */
 
 /* --- главная --- */
 function viewHome(){
-  const D = S.data.home;
-  if(!D) return header('Привет, '+S.me.name.split(' ')[0]+'!')+'<div class="empty">Загружаем…</div>';
-  const p = park();
-  let shiftCard = '<div class="card hero"><div class="between"><span class="small" style="font-weight:800;letter-spacing:.04em">СЕГОДНЯ · '+esc(human(D.date).toUpperCase())+'</span>'+
-    (D.inAt && !D.outAt ? '<span class="tag" style="background:var(--yellow);color:var(--ink)">На смене</span>' : '')+'</div>'+
-    '<div class="big" style="font-size:28px">'+(D.shift ? esc(D.shift.start)+' – '+esc(D.shift.end) : 'Смены нет')+'</div>';
-  if(D.inAt) shiftCard += '<div class="small">Приход: <b>'+esc(D.inAt)+'</b>'+(D.outAt ? ' · Уход: <b>'+esc(D.outAt)+'</b>' : '')+'</div>';
-  if(!p.hasPoint) shiftCard += '<div class="small" style="background:rgba(255,255,255,.15);border-radius:10px;padding:8px 10px">Точка парка ещё не задана — отметиться пока нельзя. Попроси старшего задать её в «Команде».</div>';
-  else if(!D.inAt || D.outAt) shiftCard += '<button class="btn white block" data-a="mark" data-v="in">📍 Я пришёл(ла) — селфи</button>';
-  else shiftCard += '<button class="btn white block" data-a="mark" data-v="out">🏁 Я ухожу — селфи</button>';
-  shiftCard += '</div>';
-
-  const team = D.team.length ? D.team.map(t => '<div class="item"><div class="avatar">'+initials(t.name)+'</div><div class="col" style="flex:1"><b>'+esc(t.name)+(t.me?' (ты)':'')+'</b></div><span class="small" style="font-weight:800">'+esc(t.start)+'–'+esc(t.end)+'</span></div>').join('') : '<div class="empty">График на сегодня пуст</div>';
-  const ban = D.banquets.length ? D.banquets.map(b => banMini(b)).join('') : '<div class="empty">Банкетов сегодня нет</div>';
-  const reps = D.reports.length ? D.reports.map(r => '<div class="item"><div class="col" style="flex:1"><b>'+esc(r.typeLabel)+(r.title?' · '+esc(r.title):'')+'</b><span class="small muted">'+esc(r.time)+(r.note?' · '+esc(r.note):'')+'</span></div>'+statusTag(r.status)+'</div>').join('') : '<div class="empty">Ещё ничего не сдано</div>';
-  return header('Привет, '+S.me.name.split(' ')[0]+'!', (p.name||'')+' · '+roles().map(r=>ROLE[r]).join(', '))+shiftCard+
-    '<button class="btn light block" data-a="tab" data-v="report">+ Сдать отчёт</button>'+
-    '<div class="card"><h2>Мои отчёты сегодня</h2>'+reps+'</div>'+
-    '<div class="card"><h2>Банкеты сегодня</h2>'+ban+'</div>'+
-    '<div class="card"><h2>На смене сегодня</h2>'+team+'</div>';
+  const D = S.data.home, first = S.me.name.split(' ').slice(-1)[0] === S.me.name ? S.me.name : S.me.name.split(' ')[0];
+  const head = '<div class="between"><div class="col"><span class="sub">'+esc(park().name||'')+' · '+esc(hasReal('senior')?'старший аниматор':'аниматор')+'</span><h1>Привет, '+esc(first)+'!</h1></div>'+avatar(S.me.name,44)+'</div>';
+  if(!D) return head+loading();
+  // смена
+  let shift;
+  if(D.shift){
+    const state = D.outAt ? 'Закрыта' : D.inAt ? 'Идёт' : 'Скоро';
+    const others = D.team.filter(t => !t.me);
+    shift = '<div class="card hero" style="gap:12px"><div class="between"><span class="small" style="font-weight:800;letter-spacing:.04em">СМЕНА СЕГОДНЯ · '+esc(short(D.date).toUpperCase())+'</span>'+
+      '<span class="tag" style="background:var(--yellow);color:var(--ink)">'+state+'</span></div>'+
+      '<div class="big" style="font-size:30px">'+esc(D.shift.start)+' – '+esc(D.shift.end)+'</div>'+
+      (others.length ? '<div class="row"><div style="display:flex">'+others.slice(0,4).map(t => '<div style="width:32px;height:32px;border-radius:50%;background:var(--violet-l);color:var(--violet-d);border:2px solid var(--violet);margin-right:-8px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800">'+initials(t.name)+'</div>').join('')+'</div><span style="font-size:14px;margin-left:8px">с тобой на смене ещё '+others.length+'</span></div>' : '<span style="font-size:14px">Сегодня ты на смене один(одна)</span>')+
+      (D.inAt ? '<span class="small">Приход: <b>'+esc(D.inAt)+'</b>'+(D.outAt?' · Уход: <b>'+esc(D.outAt)+'</b>':'')+'</span>' : '')+
+      '<button class="btn white block" data-a="tab" data-v="report">Сдать отчёт</button></div>';
+  } else {
+    shift = '<div class="card hero"><span class="small" style="font-weight:800;letter-spacing:.04em">СЕГОДНЯ · '+esc(short(D.date).toUpperCase())+'</span><div class="big" style="font-size:26px">Выходной</div>'+
+      '<span style="font-size:14px">'+(D.next ? 'Следующая смена: '+esc(human(D.next.date))+', '+esc(D.next.start)+'–'+esc(D.next.end) : 'Ближайших смен в графике пока нет')+'</span></div>';
+  }
+  const quick = '<div class="quick">'+
+    '<button data-a="sub" data-v="news">'+(D.unreadNews?'<span class="badge">'+D.unreadNews+'</span>':'')+IC.news+'Новости</button>'+
+    '<button data-a="sub" data-v="learning">'+IC.learn+'Обучение</button>'+
+    '<button data-a="sub" data-v="swap">'+IC.swap+'Замена</button>'+
+    '<button class="bad" data-a="sub" data-v="incident">'+IC.alert+'Инцидент</button></div>';
+  // задачи на сегодня
+  let todo = '';
+  if(D.checklist.length){
+    const done = D.checklist.filter(x => x.done).length;
+    todo = '<div class="card" style="gap:4px"><div class="between" style="margin-bottom:6px"><h2>Задачи на сегодня</h2><span class="small muted" style="font-weight:800">'+done+' из '+D.checklist.length+'</span></div>'+
+      D.checklist.map(x => '<button class="item" data-a="doItem" data-v="'+esc(x.key)+'" style="border:0;border-top:1px solid var(--line);background:none;width:100%;text-align:left;cursor:pointer">'+
+        (x.done ? '<div class="dot ok">'+IC.tick+'</div>' : '<div class="dot todo"></div>')+
+        '<div class="col" style="flex:1;gap:1px"><b style="font-size:15px">'+esc(x.title)+'</b><span class="small muted">'+esc(x.sub)+'</span></div>'+
+        (x.time ? '<span class="small" style="font-weight:800;color:var(--violet)">'+esc(x.time)+'</span>' : '')+'</button>').join('')+'</div>';
+  }
+  const tasks = D.tasks.length ? '<button class="card" data-a="sub" data-v="tasks" style="border:0;text-align:left;cursor:pointer;color:var(--ink)"><div class="between"><h2>Задачи от руководителей</h2><span class="tag t-bad">'+D.tasks.length+'</span></div>'+
+    D.tasks.map(t => '<div class="between small"><span style="font-weight:700">'+esc(t.title)+'</span>'+(t.due?'<span class="muted" style="flex-shrink:0">до '+esc(short(t.due))+'</span>':'')+'</div>').join('')+'</button>' : '';
+  const bq = '<button class="card" data-a="tab" data-v="banquets" style="border:0;text-align:left;cursor:pointer;color:var(--ink)"><div class="between"><h2>Банкеты сегодня</h2><span class="small" style="font-weight:800;color:var(--violet)">Все →</span></div>'+
+    (D.banquets.length ? '<div class="row" style="align-items:stretch;flex-wrap:wrap">'+D.banquets.slice(0,4).map((b,i) => '<div class="mini" style="background:'+(i%2?'var(--violet-l)':'var(--orange-l)')+';min-width:130px"><span style="font-family:Unbounded,sans-serif;font-size:16px;font-weight:700">'+esc(b.start)+'</span><b class="small">'+esc(b.title)+'</b><span class="small muted">'+
+      (b.animators.length ? b.animators.map(a => a.tgId===S.me.tgId ? 'Ты' : esc(a.name.split(' ')[0])).join(' + ') : 'не назначены')+'</span></div>').join('')+'</div>' : '<div class="empty" style="padding:6px">Банкетов сегодня нет</div>')+'</button>';
+  const sal = D.salary;
+  const salary = '<button class="card dark" data-a="sub" data-v="salary" style="border:0;text-align:left;cursor:pointer"><div class="between"><h2>Моя зарплата · '+esc(MON_NOM[Number(sal.month.slice(5))-1])+'</h2><span class="small" style="font-weight:800;color:#CFC8F2">Подробно →</span></div>'+
+    (sal.ratesSet ? '<div class="big" style="font-size:24px">'+fmt(sal.total)+' ₸</div>' : '<div style="font-size:15px;color:#CFC8F2">Ставки ещё не внесены</div>')+
+    '<span style="font-size:14px;color:#CFC8F2">'+String(sal.hours).replace('.',',')+' ч · '+sal.banquets+' банкет'+plural(sal.banquets,'','а','ов')+'</span></button>';
+  return head+shift+quick+todo+tasks+bq+salary;
 }
-function banMini(b){
-  return '<div class="item"><div class="col" style="flex:1"><b>'+esc(b.start)+'–'+esc(b.end)+' · '+esc(b.title)+'</b><span class="small muted">'+
-    (b.animators.length ? b.animators.map(a=>esc(a.name)).join(', ') : 'аниматоры не назначены')+'</span></div>'+(b.mine?'<span class="tag t-v">Ты</span>':'')+'</div>';
-}
+function plural(n, one, few, many){ n = Math.abs(n)%100; const n1 = n%10; if(n>10&&n<20) return many; if(n1>1&&n1<5) return few; if(n1===1) return one; return many; }
 
 /* --- отчёт --- */
 function viewReport(){
-  const R = S.report;
-  return header('Сдать отчёт')+
-    '<div class="grid2">'+RTYPES.map(t => '<button class="choice '+(R.type===t[0]?'on':'')+'" data-a="rtype" data-v="'+t[0]+'">'+t[1]+'</button>').join('')+'</div>'+
-    '<div class="card">'+
-    (R.type==='afisha' ? '<label class="f">Какая афиша<input class="inp" id="rTitle" placeholder="Например: Снежная дискотека" value="'+esc(R.title||'')+'"></label>'+
-      '<div class="col"><span class="small muted" style="font-weight:800">Сколько детей участвовало</span><div class="stepper"><button data-a="kids" data-v="-1" aria-label="Меньше">−</button><b>'+R.kids+'</b><button data-a="kids" data-v="1" aria-label="Больше">+</button></div></div>' : '')+
-    '<div class="col"><span class="small muted" style="font-weight:800">Фото (до 5)</span><div class="photos">'+
-      R.photos.map((p,i) => '<button data-a="rmPhoto" data-v="'+i+'" style="border:0;padding:0;background:none;cursor:pointer" aria-label="Убрать фото"><img src="data:image/jpeg;base64,'+p+'" alt=""></button>').join('')+
-      (R.photos.length<5 ? '<button class="addph" data-a="addPhotos">+ Фото</button>' : '')+'</div></div>'+
+  const D = S.data.report, R = S.report;
+  let html = header('Сдать отчёт', (park().name||'')+' · '+short(S.today), true);
+  if(!D) return html+loading();
+  if(!D.shift && !D.inAt) html += '<div class="card warn small">По графику у тебя сегодня нет смены. Если вышел(ла) на подмену — всё равно отметь приход.</div>';
+  const done = D.checklist.filter(x => x.done).length, total = D.checklist.length;
+  if(total) html += '<div class="card" style="flex-direction:row;align-items:center;padding:12px 14px"><div class="progress" style="flex:1;height:8px"><div style="width:'+Math.round(done/total*100)+'%;background:var(--violet)"></div></div><span class="small" style="font-weight:800">'+done+' из '+total+' сдано</span></div>';
+  const inout = D.outAt ? null : D.inAt ? ['out','Уход'] : ['in','Приход'];
+  if(!R.type) R.type = inout ? inout[0] : 'afisha';
+  if(R.type==='in' && D.inAt) R.type = inout ? inout[0] : 'afisha';
+  if(R.type==='out' && (!D.inAt || D.outAt)) R.type = inout ? inout[0] : 'afisha';
+  const types = [inout || ['closed','Смена закрыта'], ['afisha','Афиша'], ['cleaning','Уборка'], ['duties','Обязанности']];
+  html += '<div class="col" style="gap:8px"><span class="small" style="font-weight:800">Что сдаёшь?</span><div class="grid2">'+types.map(t =>
+    '<button class="choice '+(R.type===t[0]?'on':'')+'" data-a="rtype" data-v="'+t[0]+'"'+(t[0]==='closed'?' disabled':'')+'>'+t[1]+'</button>').join('')+'</div></div>';
+  let form = '';
+  if(R.type==='in' || R.type==='out'){
+    if(!park().hasPoint) return html+'<div class="card warn">Точка парка ещё не задана — отметиться пока нельзя. Попроси старшего задать её.</div>';
+    form = '<div class="card">'+(R.type==='out' ? '<label class="f">Итоги смены<textarea class="inp" id="rComment" placeholder="Как прошла смена, что важно знать старшему">'+esc(R.comment||'')+'</textarea></label>' : '')+
+      '<div class="small muted">Сделай селфи — приложение проверит, что ты в парке, и поставит время само.</div>'+
+      '<button class="btn block" data-a="mark" data-v="'+R.type+'">📷 '+(R.type==='in'?'Селфи и отметить приход':'Селфи и отметить уход')+'</button></div>';
+    return html+form;
+  }
+  form = '<div class="card">';
+  if(R.type==='afisha') form += afishaPicker(D)+
+    '<div class="col"><span class="small muted" style="font-weight:800">Сколько детей участвовало</span><div class="stepper"><button data-a="kids" data-v="-1" aria-label="Меньше">−</button><b>'+R.kids+'</b><button data-a="kids" data-v="1" aria-label="Больше">+</button></div></div>';
+  if(R.type==='duties' && D.duties.length) form += '<div class="col"><span class="small muted" style="font-weight:800">Чек-лист</span>'+D.duties.map((d,i) =>
+    '<label class="chk"><input type="checkbox" data-c="chk" data-v="'+i+'"'+(R.checks.includes(i)?' checked':'')+'>'+esc(d)+'</label>').join('')+'</div>';
+  form += '<div class="col"><span class="small muted" style="font-weight:800">Фото'+(R.type==='cleaning'?' (до и после)':'')+'</span><div class="photos">'+
+    R.photos.map((p,i) => '<button data-a="rmPhoto" data-v="'+i+'" style="border:0;padding:0;background:none;cursor:pointer" aria-label="Убрать фото"><img src="data:image/jpeg;base64,'+p+'" alt=""></button>').join('')+
+    (R.photos.length<5 ? '<button class="addph" data-a="addPhotos">+ Добавить</button>' : '')+'</div></div>'+
     '<label class="f">Комментарий<textarea class="inp" id="rComment" placeholder="Если что-то пошло не так — напиши">'+esc(R.comment||'')+'</textarea></label>'+
-    '<span class="small muted">Время и твоё имя подставятся сами. Отчёт уйдёт в чат парка.</span></div>'+
+    '<span class="small muted">🕐 Время и твоё имя подставятся сами</span></div>'+
     '<button class="btn block" data-a="sendReport">Отправить отчёт</button>';
+  return html+form;
 }
-
-/* --- проверка отчётов --- */
-function viewReview(){
-  const L = S.data.review;
-  const canReview = can(...LEADS);
-  let html = header('Отчёты')+dateBar()+'<div class="seg"><button class="'+(S.filter==='new'?'on':'')+'" data-a="filter" data-v="new">На проверке</button><button class="'+(S.filter==='all'?'on':'')+'" data-a="filter" data-v="all">Все</button></div>';
-  if(!L) return html+'<div class="empty">Загружаем…</div>';
-  if(!L.length) return html+'<div class="empty">Отчётов нет</div>';
-  return html + L.map(r => '<div class="card"><div class="between"><div class="col"><b>'+esc(r.typeLabel)+(r.title?' · '+esc(r.title):'')+'</b><span class="small muted">'+esc(r.author)+' · '+esc(r.time)+(r.kids?' · детей: '+esc(r.kids):'')+'</span></div>'+statusTag(r.status)+'</div>'+
-    (r.photos.length ? '<div class="photos">'+r.photos.map(id => '<button data-a="openPhoto" data-v="'+esc(id)+'" style="border:0;padding:0;background:none;cursor:pointer" aria-label="Открыть фото"><img src="'+thumb(id)+'" alt="" loading="lazy"></button>').join('')+'</div>' : '')+
-    (r.comment ? '<div class="small">💬 '+esc(r.comment)+'</div>' : '')+
-    (r.note ? '<div class="small" style="color:var(--bad)">Замечание: '+esc(r.note)+'</div>' : '')+
-    (canReview && r.status==='new' ? (S.returning===r.id ?
-      '<textarea class="inp" id="retNote" placeholder="Что исправить?"></textarea><div class="row"><button class="btn red sm" style="flex:1" data-a="doReturn" data-v="'+esc(r.id)+'">Вернуть</button><button class="btn ghost sm" style="flex:1" data-a="cancelReturn">Отмена</button></div>' :
-      '<div class="row"><button class="btn green sm" style="flex:1" data-a="accept" data-v="'+esc(r.id)+'">Принять</button><button class="btn ghost sm" style="flex:1" data-a="startReturn" data-v="'+esc(r.id)+'">Вернуть</button></div>') : '')+
-    '</div>').join('');
+function afishaPicker(D){
+  const R = S.report, af = D.afishas || [];
+  if(!R.afishaId) R.afishaId = ((af.find(a => !a.done) || af[0] || {}).id) || 'other';
+  const other = R.afishaId === 'other';
+  return '<label class="f">Какая афиша<select class="inp" id="rAfisha" data-c="rAfisha">'+
+    af.map(a => '<option value="'+esc(a.id)+'"'+(R.afishaId===a.id?' selected':'')+'>'+esc(a.time+' · '+a.title)+(a.done?' (уже сдана)':'')+'</option>').join('')+
+    '<option value="other"'+(other?' selected':'')+'>Другая, нет в расписании</option></select></label>'+
+    (other ? '<label class="f">Название афиши<input class="inp" id="rTitle" placeholder="Например: Снежная дискотека" value="'+esc(R.title||'')+'"></label>' : '');
 }
 
 /* --- смены --- */
 function viewShifts(){
-  const D = S.data.shifts;
-  const edit = can(...LEADS);
-  let html = header('Смены')+dateBar();
-  if(!D) return html+'<div class="empty">Загружаем…</div>';
-  html += '<div class="card"><div class="between"><h2>'+esc(dayLabel(S.date||S.today))+'</h2><span class="small muted" style="font-weight:800">'+D.list.length+' чел.</span></div>'+
-    (D.list.length ? D.list.map(s => '<div class="item"><div class="avatar">'+initials(s.name)+'</div><div class="col" style="flex:1"><b>'+esc(s.name)+'</b><span class="small muted">'+esc(s.start)+'–'+esc(s.end)+
-      (s.inAt ? ' · пришёл(ла) '+esc(s.inAt)+(s.late>5?' <span style="color:var(--bad);font-weight:800">+'+s.late+' мин</span>':'') : '')+(s.outAt?' · ушёл(ла) '+esc(s.outAt):'')+'</span></div>'+
-      (edit ? '<button class="btn ghost sm" data-a="delShift" data-v="'+esc(s.id)+'" aria-label="Удалить смену">✕</button>' : '')+'</div>').join('') : '<div class="empty">Никого в графике</div>')+'</div>';
+  const D = S.data.shifts, edit = can('senior');
+  const d = S.date || S.today, t1 = addDays(S.today,1);
+  let html = header('Смены', null)+
+    '<div class="seg"><button class="'+(d===S.today?'on':'')+'" data-a="date" data-v="'+S.today+'">Сегодня, '+esc(short(S.today))+'</button><button class="'+(d===t1?'on':'')+'" data-a="date" data-v="'+t1+'">Завтра, '+esc(short(t1))+'</button></div>';
+  if(!D) return html+loading();
+  html += '<div class="grid3"><div class="tile"><b>'+D.list.length+'</b><span>на смене</span></div><div class="tile"><b>'+D.banquets+'</b><span>банкет'+plural(D.banquets,'','а','ов')+'</span></div><div class="tile"><b>'+D.afishas+'</b><span>афиш'+plural(D.afishas,'а','и','')+'</span></div></div>';
+  const tagCls = {'Старший':'t-v','Банкет':'t-warn','Афиши':'t-ok'};
+  html += '<div class="card" style="padding:6px 16px">'+(D.list.length ? D.list.map(s => '<div class="item">'+avatar(s.name,42)+
+    '<div class="col" style="flex:1;gap:1px"><b>'+esc(s.name)+(s.me?' (ты)':'')+'</b><span class="small muted">'+esc(s.role)+(s.inAt?' · пришёл(ла) '+esc(s.inAt)+(s.late>5?' <span style="color:var(--bad);font-weight:800">+'+s.late+' мин</span>':''):'')+'</span></div>'+
+    '<div class="col" style="align-items:flex-end;gap:4px"><span class="small" style="font-weight:800">'+esc(s.start)+'–'+esc(s.end)+'</span><span class="tag '+tagCls[s.tag]+'">'+esc(s.tag)+'</span></div>'+
+    (edit ? '<button class="btn ghost sm" data-a="delShift" data-v="'+esc(s.id)+'" aria-label="Удалить смену" style="margin-left:6px">✕</button>' : '')+'</div>').join('') : '<div class="empty">В графике пока никого</div>')+'</div>';
+  if(D.mine && D.mine.length) html += '<div class="card"><h2>Мои ближайшие смены</h2>'+D.mine.map(m => '<div class="between small" style="padding:6px 0;border-top:1px solid var(--line)"><b>'+esc(dayLabel(m.date))+'</b><span style="font-weight:800">'+esc(m.start)+'–'+esc(m.end)+'</span></div>').join('')+'</div>';
   if(edit){
     const people = (D.people||[]).filter(u => u.roles.some(r => r==='animator'||r==='senior'));
     html += S.showAddShift ? '<div class="card"><h2>Поставить смену</h2><label class="f">Кто<select class="inp" id="shPerson">'+people.map(u => '<option value="'+esc(u.tgId)+'">'+esc(u.name)+'</option>').join('')+'</select></label>'+
       '<div class="grid2"><label class="f">С<input class="inp" type="time" id="shStart" value="10:00"></label><label class="f">До<input class="inp" type="time" id="shEnd" value="22:00"></label></div>'+
       '<button class="btn block" data-a="addShift">Сохранить</button><button class="btn ghost block" data-a="toggleShift">Отмена</button></div>' :
-      '<button class="btn block" data-a="toggleShift">+ Поставить смену на '+esc(dayLabel(S.date||S.today).toLowerCase())+'</button>';
-    if(S.showAddShift && !people.length) html += '<div class="small muted">В парке пока нет подтверждённых аниматоров.</div>';
+      '<button class="btn block" data-a="toggleShift">+ Поставить смену на '+esc(dayLabel(d).toLowerCase())+'</button>';
   }
   return html;
 }
@@ -337,27 +403,209 @@ function viewShifts(){
 function viewBanquets(){
   if(S.assign) return viewAssign();
   if(S.banForm) return viewBanForm();
-  const L = S.data.banquets;
-  const manage = can('manager_dr'), lead = can(...LEADS);
-  let html = header('Банкеты')+dateBar()+(manage ? '<button class="btn block" data-a="newBan">+ Новый банкет</button>' : '');
-  if(!L) return html+'<div class="empty">Загружаем…</div>';
-  if(!L.length) return html+'<div class="empty">Банкетов на этот день нет</div>';
+  const L = S.data.banquets, manage = hasReal('manager_dr'), lead = can('senior');
+  let html = header('Банкеты', null)+'<div class="pills">'+[['today','Сегодня'],['tomorrow','Завтра'],['week','Неделя']].map(p =>
+    '<button class="pill '+(S.banRange===p[0]?'on':'')+'" data-a="banRange" data-v="'+p[0]+'">'+p[1]+'</button>').join('')+'</div>'+(manage ? '<button class="btn block" data-a="newBan">+ Новый банкет</button>' : '');
+  if(!L) return html+loading();
+  if(!L.length) return html+'<div class="empty">Банкетов нет</div>';
+  let lastDate = '';
   return html + L.map(b => {
     const ok = b.animators.length >= b.need;
-    return '<div class="card"><div class="between" style="align-items:flex-start"><div class="col"><span style="font-family:Unbounded,sans-serif;font-size:18px;font-weight:700">'+esc(b.start)+' – '+esc(b.end)+'</span><b>'+esc(b.title)+'</b>'+
-      '<span class="small muted">'+[b.pack, b.extras].filter(Boolean).map(esc).join(' · ')+'</span></div>'+(Number(b.kids)>0?'<span class="tag t-v">'+esc(b.kids)+' детей</span>':'')+'</div>'+
-      '<div class="pills">'+(b.animators.length ? b.animators.map(a => '<span class="tag" style="background:var(--bg);font-size:13px;padding:5px 10px">'+esc(a.name)+'</span>').join('') : '')+'</div>'+
-      '<div class="tag '+(ok?'t-ok':'t-warn')+'" style="align-self:flex-start;font-size:13px;padding:6px 10px">'+(ok ? 'Аниматоры назначены' : 'Нужно аниматоров: '+b.need+(b.animators.length?' (есть '+b.animators.length+')':''))+'</div>'+
-      (b.comment ? '<div class="small">💬 '+esc(b.comment)+'</div>' : '')+
-      '<div class="between"><span class="small muted">Менеджер: '+esc(b.manager)+'</span><div class="row">'+
+    const dateHead = S.banRange==='week' && b.date!==lastDate ? '<h2 style="margin-top:4px">'+esc(dayLabel(b.date))+'</h2>' : '';
+    lastDate = b.date;
+    const props = b.propsNote ? '<div class="small" style="display:flex;gap:8px;align-items:center;border-radius:12px;padding:8px 10px;font-weight:800;'+(/готов/i.test(b.propsNote)?'background:var(--ok-l);color:var(--ok)':'background:var(--warn-l);color:var(--warn)')+'">'+esc(b.propsNote)+'</div>' : '';
+    const started = b.date < S.today || (b.date===S.today && nowHM() >= b.start);
+    let doneBtn = '';
+    if(b.mine && onShiftRole()){
+      if(b.myDone==='confirmed') doneBtn = '<span class="tag t-ok" style="align-self:flex-start;font-size:13px;padding:6px 10px">Засчитан в зарплату</span>';
+      else if(b.myDone==='pending') doneBtn = '<span class="tag t-warn" style="align-self:flex-start;font-size:13px;padding:6px 10px">Ждёт подтверждения старшего</span>';
+      else if(b.myDone==='rejected') doneBtn = '<span class="tag t-bad" style="align-self:flex-start;font-size:13px;padding:6px 10px">Старший не подтвердил</span>';
+      else if(started) doneBtn = '<button class="btn green sm" data-a="banDone" data-v="'+esc(b.id)+'">✓ Я провёл(а) этот банкет</button>';
+    }
+    return dateHead+'<div class="card"><div class="between" style="align-items:flex-start"><div class="col"><span style="font-family:Unbounded,sans-serif;font-size:18px;font-weight:700">'+esc(b.start)+' – '+esc(b.end)+'</span><b style="font-size:16px">'+esc(b.title)+'</b>'+
+      '<span class="small muted">'+[b.pack, b.hall, b.extras].filter(Boolean).map(esc).join(' · ')+'</span></div>'+(Number(b.kids)>0?'<span class="tag t-v">'+esc(b.kids)+' детей</span>':'')+'</div>'+
+      '<div class="pills">'+(b.animators.length ? b.animators.map(a => '<span class="tag" style="background:'+(a.tgId===S.me.tgId?'var(--violet-l)':'var(--bg)')+';font-size:13px;padding:5px 10px">'+esc(a.tgId===S.me.tgId?'Ты':a.name)+'</span>').join('') :
+        '<span class="tag t-warn" style="font-size:13px;padding:5px 10px">Аниматоры ещё не назначены'+(b.need?' (нужно '+b.need+')':'')+'</span>')+'</div>'+
+      (lead && !ok && b.animators.length ? '<span class="small" style="color:var(--warn);font-weight:800">Нужно ещё '+(b.need-b.animators.length)+'</span>' : '')+
+      props+(S.timing===b.id ? '<div class="small" style="white-space:pre-line;background:var(--bg);border-radius:12px;padding:10px">'+(b.comment ? esc(b.comment) : 'Тайминг пока не добавлен')+'</div>' : '')+doneBtn+
+      '<div class="between"><span class="small muted">Менеджер ДР: '+esc(b.manager)+'</span><div class="row">'+
       (manage ? '<button class="btn ghost sm" data-a="editBan" data-v="'+esc(b.id)+'">Изменить</button>' : '')+
-      (lead ? '<button class="btn sm" data-a="openAssign" data-v="'+esc(b.id)+'">Назначить</button>' : '')+'</div></div></div>';
+      (lead ? '<button class="btn ghost sm" data-a="openAssign" data-v="'+esc(b.id)+'">Назначить</button>' : '')+
+      '<button class="btn sm" data-a="timing" data-v="'+esc(b.id)+'">Тайминг</button></div></div></div>';
   }).join('');
 }
+function nowHM(){ const d = new Date(); return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2); }
 
+/* --- база знаний --- */
+function viewKb(){
+  const L = S.data.kb;
+  let html = header('База знаний', null, true)+'<label class="row" style="background:#fff;border-radius:14px;border:1px solid #E4E0F2;padding:0 14px;min-height:50px">'+
+    '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5F5B72" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>'+
+    '<input type="search" id="kbq" data-i="kbq" aria-label="Поиск по базе" placeholder="Поиск: «аквагрим», «квест пираты»…" value="'+esc(S.kbq)+'" style="flex:1;border:0;outline:none;background:transparent;min-height:48px"></label>';
+  if(!L) return html+loading();
+  return html+'<div id="kbBody">'+kbBody()+'</div>';
+}
+function kbItem(k){
+  const kind = String(k.kind||'').toUpperCase().slice(0,5) || 'ФАЙЛ';
+  return '<button class="item" data-a="link" data-v="'+esc(k.link||'')+'" style="border:0;border-top:1px solid var(--line);background:none;width:100%;text-align:left;cursor:pointer"><div class="kind">'+esc(kind)+'</div>'+
+    '<div class="col" style="flex:1;gap:1px"><b style="font-size:15px">'+esc(k.title)+'</b><span class="small muted">'+esc(k.about || k.section)+'</span></div></button>';
+}
+function kbBody(){
+  const L = S.data.kb || [], q = S.kbq.toLowerCase();
+  if(q){ const f = L.filter(k => (k.title+' '+k.about+' '+k.section).toLowerCase().includes(q));
+    return '<div class="card" style="gap:0"><h2 style="margin-bottom:6px">Найдено: '+f.length+'</h2>'+(f.length ? f.map(kbItem).join('') : '<div class="empty">Ничего не нашли</div>')+'</div>'; }
+  const count = name => L.filter(k => (k.section||'').toLowerCase() === name.toLowerCase()).length;
+  const extra = [...new Set(L.map(k => k.section).filter(s => s && !KB_CATS.some(c => c[0].toLowerCase()===s.toLowerCase())))];
+  const fresh = L.filter(k => k.important).concat(L.filter(k => !k.important).sort((a,b) => String(b.date).localeCompare(String(a.date)))).slice(0,5);
+  return '<div class="grid2">'+KB_CATS.concat(extra.map(e => [e,'#F4F2FB'])).map(c => '<button class="cat" style="background:'+c[1]+'" data-a="kbSection" data-v="'+esc(c[0])+'"><b style="font-size:16px">'+esc(c[0])+'</b><span class="small" style="font-weight:700;color:#4A4660">'+(count(c[0]) ? count(c[0])+' материал'+plural(count(c[0]),'','а','ов') : 'Скоро появится')+'</span></button>').join('')+'</div>'+
+    '<div class="card" style="gap:0"><h2 style="margin-bottom:6px">Новое и важное</h2>'+(fresh.length ? fresh.map(kbItem).join('') : '<div class="empty">Материалы скоро появятся</div>')+'</div>';
+}
+function viewKbSection(){
+  const L = (S.data.kb||[]).filter(k => (k.section||'').toLowerCase() === String(S.kbSection).toLowerCase());
+  return back('База знаний')+'<h1>'+esc(S.kbSection)+'</h1><div class="card" style="gap:0">'+(L.length ? L.map(kbItem).join('') : '<div class="empty">В этом разделе пока пусто</div>')+'</div>';
+}
+
+/* --- объявления --- */
+function viewNews(){
+  const L = S.data.news;
+  let html = back()+'<h1>Объявления</h1>';
+  if(!L) return html+loading();
+  if(!L.length) return html+'<div class="empty">Объявлений пока нет</div>';
+  const tagCls = t => /важ/i.test(t) ? 't-bad' : /регл/i.test(t) ? 't-v' : 't-ok';
+  return html+L.map(n => '<div class="card" style="border:2px solid '+(n.read?'#fff':'#C9BEF7')+'"><div class="between"><span class="tag '+tagCls(n.tag)+'">'+esc(n.tag)+'</span><span class="small muted">'+esc(n.date ? short(n.date) : '')+'</span></div>'+
+    '<b style="font-size:17px">'+esc(n.title)+'</b><div style="font-size:14px;color:#4A4660;line-height:1.45;white-space:pre-line">'+esc(n.text)+'</div>'+
+    (n.read ? '<span class="small" style="font-weight:800;color:var(--ok)">✓ Ты ознакомился(ась)</span>' : '<button class="btn block" data-a="ack" data-v="'+esc(n.id)+'">Ознакомлен(а)</button>')+'</div>').join('')+
+    '<div class="card" style="background:var(--violet-l)"><span class="small">Руководитель видит, кто прочитал объявление. Тем, кто не нажал «Ознакомлен», бот напомнит.</span></div>';
+}
+
+/* --- обучение --- */
+function viewLearning(){
+  const D = S.data.learning;
+  let html = back()+'<h1>Обучение</h1>';
+  if(!D) return html+loading();
+  const L = D.lessons, done = L.filter(l => l.done).length;
+  if(!L.length) return html+'<div class="card hero"><span class="small" style="font-weight:800;letter-spacing:.04em">КУРС НОВИЧКА</span><span class="big" style="font-size:20px">Аниматор My Kids</span><span style="font-size:14px">Уроки скоро появятся</span></div>';
+  const nextIdx = L.findIndex(l => !l.done);
+  html += '<div class="card hero"><span class="small" style="font-weight:800;letter-spacing:.04em">КУРС НОВИЧКА</span><span class="big" style="font-size:20px">Аниматор My Kids</span>'+
+    '<div class="progress" style="background:#7C66EA"><div style="width:'+Math.round(done/L.length*100)+'%;background:var(--yellow)"></div></div><span style="font-size:14px">Пройдено '+done+' из '+L.length+' уроков</span></div>';
+  html += '<div class="card" style="padding:6px 16px;gap:0">'+L.map((l,i) => { const st = l.done ? 'done' : i===nextIdx ? 'now' : 'lock';
+    return '<button class="item" data-a="openLesson" data-v="'+esc(l.no)+'" '+(st==='lock'?'disabled':'')+' style="border:0;border-top:1px solid var(--line);background:none;width:100%;text-align:left;cursor:pointer;opacity:'+(st==='lock'?.6:1)+'">'+
+      '<div style="width:62px;height:44px;flex-shrink:0;border-radius:10px;background:'+AV_COLORS[i%6]+';display:flex;align-items:center;justify-content:center">'+IC.play+'</div>'+
+      '<div class="col" style="flex:1;gap:1px"><b style="font-size:15px">'+esc(l.no)+'. '+esc(l.title)+'</b><span class="small muted">'+esc(l.duration ? 'Видео · '+l.duration : 'Урок')+'</span></div>'+
+      '<span class="small" style="font-weight:800;color:'+(st==='done'?'var(--ok)':st==='now'?'var(--violet)':'#6B6880')+'">'+(st==='done'?'Пройден':st==='now'?'Смотреть':'Закрыт')+'</span></button>'; }).join('')+'</div>';
+  const allDone = done === L.length;
+  html += '<div class="card warn"><b style="font-size:17px">Тест по стандартам</b>'+
+    (D.result ? '<span class="small">Лучший результат: <b>'+D.result.score+' из '+D.result.total+'</b> · '+(D.result.passed?'<span style="color:var(--ok);font-weight:800">сдан</span>':'<span style="color:var(--bad);font-weight:800">не сдан</span>')+'</span>' : '')+
+    (D.quizCount ? '<span class="small muted">'+D.quizCount+' вопрос'+plural(D.quizCount,'','а','ов')+'. Нужно 80% правильных ответов.</span>' : '<span class="small muted">Тест скоро появится</span>')+
+    (D.quizCount ? '<button class="btn block" style="background:var(--ink)" data-a="startQuiz" '+(allDone?'':'disabled')+'>'+(allDone ? (D.result ? 'Пройти ещё раз' : 'Начать тест') : 'Откроется после всех уроков')+'</button>' : '')+'</div>';
+  return html;
+}
+function viewLesson(){
+  const l = (S.data.learning.lessons||[]).find(x => x.no === S.lesson);
+  if(!l) return back('Обучение')+'<div class="empty">Урок не найден</div>';
+  return back('Обучение')+'<span class="sub">Урок '+esc(l.no)+(l.duration?' · '+esc(l.duration):'')+'</span><h1>'+esc(l.title)+'</h1>'+
+    (l.video ? '<button class="card hero" data-a="link" data-v="'+esc(l.video)+'" style="border:0;cursor:pointer;align-items:center;min-height:160px;justify-content:center"><div style="width:64px;height:64px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center">'+IC.play+'</div><b>Смотреть видео</b></button>' : '')+
+    (l.about ? '<div class="card" style="white-space:pre-line;line-height:1.5">'+esc(l.about)+'</div>' : '')+
+    (l.done ? '<div class="card" style="background:var(--ok-l);color:var(--ok);font-weight:800">✓ Урок пройден</div>' : '<button class="btn block" data-a="lessonDone" data-v="'+esc(l.no)+'">Я посмотрел(а) урок</button>');
+}
+function viewQuiz(){
+  const Q = S.quiz;
+  if(!Q) return back('Обучение')+loading();
+  if(Q.result) return back('Обучение')+'<div class="center" style="padding:24px 8px"><div class="big">'+(Q.result.passed?'🎉':'📚')+'</div><h1>'+Q.result.score+' из '+Q.result.total+'</h1><p class="muted">'+(Q.result.passed ? 'Тест сдан! Старший получил уведомление.' : 'Нужно 80% правильных. Пересмотри уроки и попробуй ещё раз.')+'</p><button class="btn" data-a="closeSub">Готово</button></div>';
+  return back('Обучение')+'<h1>Тест</h1>'+Q.questions.map((q,i) => '<div class="card"><b>'+(i+1)+'. '+esc(q.question)+'</b>'+q.options.map((o,j) =>
+    '<button class="opt '+(Q.answers[i]===j?'on':'')+'" data-a="qAns" data-v="'+i+':'+j+'"><span class="check '+(Q.answers[i]===j?'on':'')+'" style="border-radius:50%;width:22px;height:22px">'+(Q.answers[i]===j?'✓':'')+'</span>'+esc(o)+'</button>').join('')+'</div>').join('')+
+    '<button class="btn block" data-a="quizSubmit">Проверить ('+Q.answers.filter(a => a!=null).length+' из '+Q.questions.length+')</button>';
+}
+
+/* --- зарплата --- */
+function viewSalary(){
+  const D = S.data.salary;
+  const cur = S.today.slice(0,7), prev = addDays(cur+'-01',-1).slice(0,7), m = S.month || cur;
+  let html = back()+'<span class="sub">'+esc(S.me.name)+'</span><h1>Моя зарплата</h1><div class="seg"><button class="'+(m===cur?'on':'')+'" data-a="month" data-v="'+cur+'">'+esc(MON_NOM[Number(cur.slice(5))-1])+'</button><button class="'+(m===prev?'on':'')+'" data-a="month" data-v="'+prev+'">'+esc(MON_NOM[Number(prev.slice(5))-1])+'</button></div>';
+  if(!D) return html+loading();
+  html += '<div class="card dark"><span class="small" style="font-weight:800;letter-spacing:.04em;color:#CFC8F2">НАЧИСЛЕНО ЗА МЕСЯЦ</span>'+
+    (D.ratesSet ? '<span class="big" style="font-size:32px">'+fmt(D.total)+' ₸</span>' : '<span style="font-size:16px">Ставки ещё не внесены — сумма появится, когда их добавят</span>')+
+    '<span class="small" style="color:#CFC8F2">Растёт после каждой закрытой смены и подтверждённого банкета</span></div>';
+  const confirmed = D.banquets.filter(b => b.status==='confirmed');
+  html += '<div class="grid3"><div class="tile"><b>'+String(D.hours).replace('.',',')+' ч</b><span>на сменах</span></div><div class="tile"><b>'+D.shifts+'</b><span>смен</span></div><div class="tile"><b>'+confirmed.length+'</b><span>банкет'+plural(confirmed.length,'','а','ов')+'</span></div></div>';
+  html += '<div class="card" style="gap:0"><h2 style="margin-bottom:6px">Из чего сложилось</h2>'+
+    '<div class="between" style="padding:10px 0;border-top:1px solid var(--line)"><div class="col"><b>Часы на сменах</b><span class="small muted">'+String(D.hours).replace('.',',')+' ч × '+fmt(D.hourly)+' ₸</span></div><b>'+fmt(D.hoursPay)+' ₸</b></div>'+
+    '<div class="between" style="padding:10px 0;border-top:1px solid var(--line)"><div class="col"><b>Банкеты</b><span class="small muted">'+confirmed.length+' подтверждено по прайсу</span></div><b>'+fmt(D.banquetsPay)+' ₸</b></div></div>';
+  if(D.banquets.length) html += '<div class="card" style="gap:0"><h2 style="margin-bottom:6px">Банкеты</h2>'+D.banquets.map(b => '<div class="between" style="padding:10px 0;border-top:1px solid var(--line)"><div class="col"><b style="font-size:15px">'+esc(b.title)+'</b><span class="small muted">'+esc(short(b.date))+' · '+esc(b.pack||'')+'</span></div>'+
+    (b.status==='confirmed' ? '<b style="color:var(--ok)">+'+fmt(b.pay)+' ₸</b>' : b.status==='pending' ? '<span class="tag t-warn">ждёт</span>' : '<span class="tag t-bad">не засчитан</span>')+'</div>').join('')+'</div>';
+  html += '<p class="small muted">Часы считаются по отметкам прихода и ухода. Если забыл(а) отметить уход — смена не посчитается, напиши старшему.</p>';
+  return html;
+}
+
+/* --- замена / отгул --- */
+function viewSwap(){
+  const D = S.data.swap, W = S.swap;
+  let html = back()+'<h1>Замена или отгул</h1><div class="grid3">'+[['swap','Замена'],['off','Отгул'],['sick','Больничный']].map(t =>
+    '<button class="choice '+(W.type===t[0]?'on':'')+'" data-a="swapType" data-v="'+t[0]+'">'+t[1]+'</button>').join('')+'</div>';
+  if(!D) return html+loading();
+  const date = W.date || (D.shifts[0] && D.shifts[0].date) || S.today;
+  html += '<div class="card">'+(D.shifts.length ? '<label class="f">Какая смена<select class="inp" id="swShift" data-c="swShift">'+D.shifts.map(s => '<option value="'+esc(s.id)+'"'+(W.shiftId===s.id?' selected':'')+'>'+esc(human(s.date))+' · '+esc(s.start)+'–'+esc(s.end)+'</option>').join('')+'</select></label>' :
+    '<label class="f">Дата<input class="inp" type="date" id="swDate" value="'+esc(date)+'"></label><span class="small muted">Смен в графике пока нет — выбери дату</span>');
+  if(W.type==='swap'){ const free = D.people.filter(p => !p.busy.includes(date));
+    html += '<label class="f">Кто заменит<select class="inp" id="swRepl"><option value="">Пусть найдёт старший</option>'+free.map(p => '<option value="'+esc(p.tgId)+'">'+esc(p.name)+' (свободен(на))</option>').join('')+'</select></label>'; }
+  html += '<label class="f">Причина<textarea class="inp" id="swReason" placeholder="Коротко, почему">'+esc(W.reason||'')+'</textarea></label>';
+  if(W.type==='sick') html += W.photo ? '<div class="photos"><img src="data:image/jpeg;base64,'+W.photo+'" alt=""></div>' : '<button class="addph" style="width:100%;height:52px" data-a="swPhoto">+ Фото справки (можно позже)</button>';
+  html += '</div><button class="btn block" data-a="sendSwap">Отправить старшему</button>';
+  if(D.mine.length) html += '<div class="col" style="gap:6px"><span class="small muted" style="font-weight:800">Мои заявки</span>'+D.mine.map(r => '<div class="card" style="flex-direction:row;justify-content:space-between;padding:12px 14px"><b class="small">'+esc(r.type)+' · '+esc(short(r.date))+'</b>'+
+    (r.status==='approved' ? '<span class="tag t-ok">Одобрено</span>' : r.status==='rejected' ? '<span class="tag t-bad">Отклонено</span>' : '<span class="tag t-warn">Ждёт решения</span>')+'</div>').join('')+'</div>';
+  return html;
+}
+
+/* --- инцидент --- */
+function viewIncident(){
+  const I = S.inc;
+  return back()+'<div class="col"><h1 style="color:var(--bad)">Сообщить об инциденте</h1><span class="small muted">Уйдёт сразу руководителю, УМ и старшему парка</span></div>'+
+    '<div class="grid2">'+[['injury','Травма ребёнка'],['complaint','Жалоба гостя'],['broken','Поломка'],['other','Другое']].map(t =>
+      '<button class="choice" style="min-height:60px;'+(I.type===t[0]?'background:var(--bad);border-color:var(--bad);color:#fff':'')+'" data-a="incType" data-v="'+t[0]+'">'+t[1]+'</button>').join('')+'</div>'+
+    '<div class="card"><div class="col"><span class="small muted" style="font-weight:800">Насколько срочно</span><div class="row">'+
+      '<button class="btn sm" style="flex:1;'+(I.urgent?'background:var(--ink)':'background:var(--bg);color:var(--ink)')+'" data-a="incUrg" data-v="1">Срочно, сейчас</button>'+
+      '<button class="btn sm" style="flex:1;'+(!I.urgent?'background:var(--ink)':'background:var(--bg);color:var(--ink)')+'" data-a="incUrg" data-v="0">Можно позже</button></div></div>'+
+    '<label class="f">Где (зона)<input class="inp" id="incPlace" placeholder="Батутная зона, банкетка 1…" value="'+esc(I.place||'')+'"></label>'+
+    '<label class="f">Что случилось<textarea class="inp" id="incText" placeholder="Что произошло, кто участвовал, что уже сделали">'+esc(I.text||'')+'</textarea></label>'+
+    '<div class="photos">'+I.photos.map((p,i) => '<button data-a="incRm" data-v="'+i+'" style="border:0;padding:0;background:none" aria-label="Убрать фото"><img src="data:image/jpeg;base64,'+p+'" alt=""></button>').join('')+
+      (I.photos.length<3 ? '<button class="addph" style="border-color:#E5A49E;color:var(--bad)" data-a="incPhoto">+ Фото</button>' : '')+'</div></div>'+
+    '<button class="btn red block" data-a="sendInc">Отправить</button>';
+}
+
+/* --- задачи --- */
+function viewTasks(){
+  const L = S.data.tasks;
+  let html = back()+'<h1>Задачи</h1>';
+  if(!L) return html+loading();
+  if(!L.length) return html+'<div class="empty">Задач пока нет</div>';
+  return html+L.map(t => '<div class="card"><div class="between" style="align-items:flex-start"><b style="font-size:16px">'+esc(t.title)+'</b>'+(t.done?'<span class="tag t-ok">Выполнено</span>':'<span class="tag t-warn">В работе</span>')+'</div>'+
+    (t.about ? '<div class="small" style="white-space:pre-line">'+esc(t.about)+'</div>' : '')+
+    '<div class="between"><span class="small muted">'+(t.author?'От: '+esc(t.author)+' · ':'')+(t.due?'срок '+esc(short(t.due)):'без срока')+'</span>'+
+    (t.done ? '' : '<button class="btn sm" data-a="taskDone" data-v="'+esc(t.id)+'">Готово + фото</button>')+'</div></div>').join('');
+}
+
+/* ========== ДРУГИЕ РОЛИ (временно, до их этапа) ========== */
+function dateBar(){
+  const d = S.date || S.today, t1 = addDays(S.today,1);
+  return '<div class="pills"><button class="pill '+(d===S.today?'on':'')+'" data-a="date" data-v="'+S.today+'">Сегодня</button>'+
+    '<button class="pill '+(d===t1?'on':'')+'" data-a="date" data-v="'+t1+'">Завтра</button>'+
+    '<input type="date" class="inp" data-c="date" value="'+esc(d)+'" aria-label="Дата" style="width:auto;min-height:40px;border-radius:999px;flex:1;min-width:140px"></div>';
+}
+function viewReview(){
+  const L = S.data.review, canReview = can('um','supervisor');
+  let html = header('Отчёты')+dateBar()+'<div class="seg"><button class="'+(S.filter==='new'?'on':'')+'" data-a="filter" data-v="new">На проверке</button><button class="'+(S.filter==='all'?'on':'')+'" data-a="filter" data-v="all">Все</button></div>';
+  if(!L) return html+loading();
+  if(!L.length) return html+'<div class="empty">Отчётов нет</div>';
+  return html + L.map(r => '<div class="card"><div class="between"><div class="col"><b>'+esc(r.typeLabel)+(r.title?' · '+esc(r.title):'')+'</b><span class="small muted">'+esc(r.author)+' · '+esc(r.time)+(r.kids?' · детей: '+esc(r.kids):'')+'</span></div>'+statusTag(r.status)+'</div>'+
+    (r.photos.length ? '<div class="photos">'+r.photos.map(id => '<button data-a="openPhoto" data-v="'+esc(id)+'" style="border:0;padding:0;background:none;cursor:pointer" aria-label="Открыть фото"><img src="'+thumb(id)+'" alt="" loading="lazy"></button>').join('')+'</div>' : '')+
+    (r.comment ? '<div class="small">💬 '+esc(r.comment)+'</div>' : '')+(r.note ? '<div class="small" style="color:var(--bad)">Замечание: '+esc(r.note)+'</div>' : '')+
+    (canReview && r.status==='new' ? (S.returning===r.id ?
+      '<textarea class="inp" id="retNote" placeholder="Что исправить?"></textarea><div class="row"><button class="btn red sm" style="flex:1" data-a="doReturn" data-v="'+esc(r.id)+'">Вернуть</button><button class="btn ghost sm" style="flex:1" data-a="cancelReturn">Отмена</button></div>' :
+      '<div class="row"><button class="btn green sm" style="flex:1" data-a="accept" data-v="'+esc(r.id)+'">Принять</button><button class="btn ghost sm" style="flex:1" data-a="startReturn" data-v="'+esc(r.id)+'">Вернуть</button></div>') : '')+'</div>').join('');
+}
 function viewBanForm(){
   const F = S.banForm;
-  return '<button class="btn ghost sm" data-a="closeBan" style="align-self:flex-start">← Назад</button>'+header(F.id?'Изменить банкет':'Новый банкет')+'<div class="card">'+
+  return '<button class="back" data-a="closeBan">← Назад</button>'+header(F.id?'Изменить банкет':'Новый банкет')+'<div class="card">'+
     '<div class="grid2"><label class="f">Дата<input class="inp" type="date" id="bDate" value="'+esc(F.date)+'"></label><label class="f">Детей<input class="inp" type="number" inputmode="numeric" id="bKids" value="'+esc(F.kids||'')+'"></label></div>'+
     '<div class="grid2"><label class="f">Начало<input class="inp" type="time" id="bStart" value="'+esc(F.start||'14:00')+'"></label><label class="f">Конец<input class="inp" type="time" id="bEnd" value="'+esc(F.end||'16:00')+'"></label></div>'+
     '<label class="f">Именинник и возраст<input class="inp" id="bTitle" placeholder="ДР Евы, 5 лет" value="'+esc(F.title||'')+'"></label>'+
@@ -367,71 +615,72 @@ function viewBanForm(){
     '<label class="f">Комментарий, тайминг<textarea class="inp" id="bComment">'+esc(F.comment||'')+'</textarea></label></div>'+
     '<button class="btn block" data-a="saveBan">'+(F.id?'Сохранить':'Загрузить банкет')+'</button>';
 }
-
 function viewAssign(){
   const A = S.assign, b = A.ban;
-  let html = '<button class="btn ghost sm" data-a="closeAssign" style="align-self:flex-start">← Назад</button>'+header('Назначить')+
-    '<div class="card"><span style="font-family:Unbounded,sans-serif;font-size:17px;font-weight:700">'+esc(human(b.date))+', '+esc(b.start)+'–'+esc(b.end)+'</span><b>'+esc(b.title)+'</b><span class="small muted">'+[b.pack,b.extras].filter(Boolean).map(esc).join(' · ')+'</span></div>'+
+  let html = '<button class="back" data-a="closeAssign">← Назад</button>'+header('Назначить')+
+    '<div class="card"><span style="font-family:Unbounded,sans-serif;font-size:17px;font-weight:700">'+esc(human(b.date))+', '+esc(b.start)+'–'+esc(b.end)+'</span><b>'+esc(b.title)+'</b></div>'+
     '<div class="between"><h2>Кого ставим</h2><span class="small" style="font-weight:800;color:'+(A.sel.length>=b.need?'var(--ok)':'var(--warn)')+'">Выбрано '+A.sel.length+' из '+b.need+'</span></div>';
-  if(!A.people) return html+'<div class="empty">Загружаем…</div>';
   html += '<div class="card" style="padding:6px 16px">'+A.people.map(u => {
-    const on = A.sel.includes(u.tgId), sh = A.shifts.find(s => s.tgId === u.tgId);
+    const on = A.sel.includes(u.tgId), sh = A.shifts.list.find(s => s.tgId === u.tgId);
     const busyB = A.other.find(x => x.animators.some(a => a.tgId===u.tgId) && x.start < b.end && x.end > b.start);
     const note = busyB ? 'Занят(а): банкет '+busyB.start+'–'+busyB.end : sh ? 'На смене '+sh.start+'–'+sh.end : 'Не в графике';
-    return '<button class="item" data-a="toggleA" data-v="'+esc(u.tgId)+'" style="border:0;border-top:1px solid var(--line);background:none;width:100%;text-align:left;cursor:pointer">'+
-      '<div class="avatar">'+initials(u.name)+'</div><div class="col" style="flex:1"><b>'+esc(u.name)+'</b><span class="small" style="color:'+(busyB?'var(--bad)':sh?'var(--ok)':'var(--muted)')+'">'+esc(note)+'</span></div>'+
-      '<div class="check '+(on?'on':'')+'">'+(on?'✓':'')+'</div></button>';
-  }).join('')+'</div><button class="btn block" data-a="saveAssign">Назначить ('+A.sel.length+')</button><p class="small muted">Аниматоры получат сообщение от бота.</p>';
+    return '<button class="item" data-a="toggleA" data-v="'+esc(u.tgId)+'" style="border:0;border-top:1px solid var(--line);background:none;width:100%;text-align:left;cursor:pointer">'+avatar(u.name)+
+      '<div class="col" style="flex:1"><b>'+esc(u.name)+'</b><span class="small" style="color:'+(busyB?'var(--bad)':sh?'var(--ok)':'var(--muted)')+'">'+esc(note)+'</span></div><div class="check '+(on?'on':'')+'">'+(on?'✓':'')+'</div></button>';
+  }).join('')+'</div><button class="btn block" data-a="saveAssign">Назначить ('+A.sel.length+')</button>';
   return html;
 }
-
-/* --- команда --- */
 function viewTeam(){
   const D = S.data.team, p = park();
-  let html = header('Команда');
+  let html = (S.sub ? back() : '')+header('Команда');
   html += '<div class="card"><h2>Точка парка для отметок</h2><span class="small muted">'+(p.hasPoint ? 'Задана. Отмечаться можно в радиусе '+p.radius+' м.' : 'Ещё не задана — аниматоры не смогут отметить приход.')+'</span>'+
     '<button class="btn '+(p.hasPoint?'ghost':'')+' block" data-a="setPoint">📍 '+(p.hasPoint?'Обновить':'Задать')+' точку: я сейчас в парке</button></div>';
-  if(!D) return html+'<div class="empty">Загружаем…</div>';
+  if(!D) return html+loading();
   html += '<div class="card"><div class="between"><h2>Заявки</h2>'+(D.pending.length?'<span class="tag t-bad">'+D.pending.length+'</span>':'')+'</div>'+
-    (D.pending.length ? D.pending.map(u => '<div class="item"><div class="avatar">'+initials(u.name)+'</div><div class="col" style="flex:1"><b>'+esc(u.name)+'</b><span class="small muted">'+u.roles.map(r=>esc(ROLE[r]||r)).join(', ')+'</span></div>'+
+    (D.pending.length ? D.pending.map(u => '<div class="item">'+avatar(u.name)+'<div class="col" style="flex:1"><b>'+esc(u.name)+'</b><span class="small muted">'+u.roles.map(r=>esc(ROLE[r]||r)).join(', ')+'</span></div>'+
       (u.canApprove ? '<div class="row"><button class="btn green sm" data-a="approve" data-v="'+esc(u.tgId)+'" aria-label="Подтвердить">✓</button><button class="btn ghost sm" data-a="reject" data-v="'+esc(u.tgId)+'" aria-label="Отклонить">✕</button></div>' : '<span class="small muted">ждёт Айшу</span>')+'</div>').join('') : '<div class="empty">Новых заявок нет</div>')+'</div>';
   html += '<div class="card"><div class="between"><h2>В парке</h2><span class="small muted" style="font-weight:800">'+D.members.length+' чел.</span></div>'+
-    (D.members.length ? D.members.map(u => '<div class="item"><div class="avatar">'+initials(u.name)+'</div><div class="col" style="flex:1"><b>'+esc(u.name)+'</b><span class="small muted">'+u.roles.map(r=>esc(ROLE[r]||r)).join(', ')+'</span></div></div>').join('') : '<div class="empty">Пока никого</div>')+'</div>';
+    (D.members.length ? D.members.map(u => '<div class="item">'+avatar(u.name)+'<div class="col" style="flex:1"><b>'+esc(u.name)+'</b><span class="small muted">'+u.roles.map(r=>esc(ROLE[r]||r)).join(', ')+'</span></div></div>').join('') : '<div class="empty">Пока никого</div>')+'</div>';
   return html;
 }
-
-/* --- сводная --- */
 function viewSummary(){
   const D = S.data.summary;
-  let html = header('Сводная', myParks().length+' парков')+dateBar();
-  if(!D) return html+'<div class="empty">Загружаем…</div>';
+  let html = header('Сводная', myParks().length+' парков', true)+dateBar();
+  if(!D) return html+loading();
   const T = D.total;
-  html += '<div class="grid2">'+
-    '<div class="tile"><b>'+T.came+'/'+T.shifts+'</b><span>пришли по графику</span></div>'+
-    '<div class="tile"><b style="color:var(--violet)">'+T.afisha+'</b><span>афиш · детей '+T.kids+'</span></div>'+
-    '<div class="tile"><b style="color:var(--warn)">'+T.banquets+'</b><span>банкетов'+(T.banquetsOpen?' · '+T.banquetsOpen+' без аниматоров':'')+'</span></div>'+
-    '<div class="tile"><b style="color:var(--ok)">'+T.reports+'</b><span>отчётов · '+T.reportsNew+' на проверке</span></div></div>';
+  html += '<div class="grid2"><div class="tile"><b>'+T.came+'/'+T.shifts+'</b><span>пришли по графику</span></div><div class="tile"><b style="color:var(--violet)">'+T.afisha+'/'+T.afishaPlan+'</b><span>афиш · детей '+T.kids+'</span></div>'+
+    '<div class="tile"><b style="color:var(--warn)">'+T.banquets+'</b><span>банкетов'+(T.banquetsOpen?' · '+T.banquetsOpen+' без аниматоров':'')+'</span></div><div class="tile"><b style="color:var(--ok)">'+T.reports+'</b><span>отчётов · '+T.reportsNew+' на проверке</span></div></div>';
   if(D.missing.length) html += '<div class="card bad"><h2 style="color:var(--bad)">Не отметили приход</h2>'+D.missing.map(m => '<div class="between small"><b>'+esc(m.name)+'</b><span>'+esc(m.park)+' · с '+esc(m.start)+'</span></div>').join('')+'</div>';
   html += '<div class="card"><h2>По паркам</h2><div class="scroll-x"><table class="t"><thead><tr><th scope="col">Парк</th><th scope="col">Пришли</th><th scope="col">Опозд.</th><th scope="col">Афиши</th><th scope="col">Банкеты</th><th scope="col">Отчёты</th></tr></thead><tbody>'+
-    D.parks.map(p => '<tr><th scope="row" style="text-align:left">'+esc(p.name)+(p.hasPoint?'':' <span title="Точка не задана" style="color:var(--warn)">●</span>')+'</th><td>'+p.came+'/'+p.shifts+'</td><td'+(p.late?' style="color:var(--bad);font-weight:800"':'')+'>'+p.late+'</td><td>'+p.afisha+'</td><td>'+p.banquets+(p.banquetsOpen?' <span style="color:var(--warn)">('+p.banquetsOpen+')</span>':'')+'</td><td>'+p.reports+'</td></tr>').join('')+
-    '</tbody></table></div><span class="small muted"><span style="color:var(--warn)">●</span> — точка парка не задана. В скобках — банкеты без аниматоров.</span></div>';
+    D.parks.map(p => '<tr><th scope="row" style="text-align:left">'+esc(p.name)+(p.hasPoint?'':' <span style="color:var(--warn)">●</span>')+'</th><td>'+p.came+'/'+p.shifts+'</td><td'+(p.late?' style="color:var(--bad);font-weight:800"':'')+'>'+p.late+'</td><td>'+p.afisha+'/'+p.afishaPlan+'</td><td>'+p.banquets+'</td><td>'+p.reports+'</td></tr>').join('')+
+    '</tbody></table></div><span class="small muted"><span style="color:var(--warn)">●</span> — точка парка не задана</span></div>';
+  html += '<button class="btn light block" data-a="sub" data-v="team">Команда и заявки на доступ</button>';
   return html;
 }
 
 /* ---------- загрузка данных ---------- */
+function banRangeDates(){ const t = S.today; return S.banRange==='tomorrow' ? [addDays(t,1), addDays(t,1)] : S.banRange==='week' ? [t, addDays(t,6)] : [t, t]; }
 async function load(){
-  const t = S.tab, pid = S.parkId, d = S.date || S.today;
+  const t = S.sub || S.tab, pid = S.parkId, d = S.date || S.today;
   try {
     if(t==='home') S.data.home = await api('home', {parkId:pid});
+    if(t==='report') S.data.report = await api('home', {parkId:pid});
     if(t==='review') S.data.review = await api('reports', {parkId:pid, date:d, status: S.filter==='new'?'new':''});
-    if(t==='shifts'){ const [list, people] = await Promise.all([api('shifts',{parkId:pid,date:d}), can(...LEADS) ? api('team',{parkId:pid}).then(x=>x.members) : Promise.resolve([])]); S.data.shifts = {list, people}; }
-    if(t==='banquets') S.data.banquets = await api('banquets', {parkId:pid, from:d, to:d});
+    if(t==='reviewList') S.data.review = await api('reports', {parkId:pid, date:d, status: S.filter==='new'?'new':''});
+    if(t==='shifts'){ const [x, people] = await Promise.all([api('shifts',{parkId:pid,date:d}), can('senior') ? api('team',{parkId:pid}).then(y=>y.members) : Promise.resolve([])]); x.people = people; S.data.shifts = x; }
+    if(t==='banquets'){ const [f,to] = banRangeDates(); S.data.banquets = await api('banquets', {parkId:pid, from:f, to:to}); }
     if(t==='team') S.data.team = await api('team', {parkId:pid});
     if(t==='summary') S.data.summary = await api('summary', {date:d});
+    if(t==='kb' || t==='kbSection') S.data.kb = S.data.kb || await api('kbList');
+    if(t==='news') S.data.news = await api('news');
+    if(t==='learning' || t==='lesson') S.data.learning = await api('learning');
+    if(t==='salary') S.data.salary = await api('salary', {month: S.month || S.today.slice(0,7)});
+    if(t==='swap') S.data.swap = await api('swapOptions', {parkId:pid});
+    if(t==='tasks') S.data.tasks = await api('myTasks');
   } catch(e){ toast(e.message, true); }
-  if(t === S.tab) render();
+  if(t === (S.sub || S.tab)) render();
 }
-function go(tab){ S.tab = tab; S.assign = null; S.banForm = null; S.returning = null; S.showAddShift = false; S.data[tab] = null; render(); window.scrollTo(0,0); if(tab!=='report') load(); }
+function go(tab){ S.tab = tab; S.sub = null; S.assign = null; S.banForm = null; S.returning = null; S.showAddShift = false; S.date = null; S.data[tab] = null; render(); window.scrollTo(0,0); load(); }
+function openSub(sub){ S.sub = sub; if(sub!=='kbSection') S.data[sub] = null; render(); window.scrollTo(0,0); load(); }
 
 async function boot(){
   if(tg){ try { tg.ready(); tg.expand(); tg.setHeaderColor && tg.setHeaderColor('#F4F2FB'); tg.setBackgroundColor && tg.setBackgroundColor('#F4F2FB'); } catch(e){} }
@@ -439,16 +688,23 @@ async function boot(){
   try {
     const d = await api('me');
     S.parks = d.parks; S.today = d.today; S.me = d.user; S.seed = d.seed || []; S.adminCandidate = !!d.adminCandidate;
-    if(S.me && S.me.status==='active'){ const ps = myParks(); S.parkId = (ps[0]||{}).id; S.tab = tabs()[0][0]; render(); load(); } else render();
+    if(S.me && S.me.status==='active'){ S.parkId = (myParks()[0]||{}).id; S.tab = tabs().length ? tabs()[0][0] : null; render(); load(); } else render();
   } catch(e){ $('app').innerHTML = '<div class="center"><h1>Не получилось открыть</h1><p class="muted">'+esc(e.message)+'</p><button class="btn" data-a="reload">Попробовать ещё раз</button></div>'; }
 }
 
 /* ---------- действия ---------- */
+function keepReport(){ const R = S.report; if($('rTitle')) R.title = val('rTitle'); if($('rComment')) R.comment = val('rComment'); }
+let pickTarget = null;
+function pickPhotos(target, multiple){ pickTarget = target; const f = $('filePhotos'); f.multiple = !!multiple; f.removeAttribute('capture'); f.value = ''; f.click(); }
+
 const A = {
   tab: d => go(d.v),
+  sub: d => openSub(d.v),
+  closeSub: () => { const from = S.sub; S.sub = from==='lesson'||from==='quiz' ? 'learning' : from==='kbSection' ? null : null; if(S.sub) { render(); load(); } else { if(from==='kbSection'){ render(); } else go(S.tab); } window.scrollTo(0,0); },
   reload: () => { S.me = null; S.data = {}; boot(); },
   date: d => { S.date = d.v; S.data[S.tab] = null; render(); load(); },
   filter: d => { S.filter = d.v; S.data.review = null; render(); load(); },
+  link: d => openLink(d.v),
 
   regPark: d => { S.reg = {parkId:d.v, pick:null, other:false}; render(); },
   regBack: () => { S.reg = {parkId:null, pick:null, other:false}; render(); },
@@ -459,60 +715,93 @@ const A = {
   regAdmin: () => register({name:val('regName')}),
   reapply: () => { S.me = null; S.reg = {parkId:null,pick:null,other:false}; api('me').then(d => { S.seed = d.seed||[]; S.adminCandidate = !!d.adminCandidate; render(); }).catch(e=>toast(e.message,true)); },
 
-  mark: d => { S.pendingMark = d.v; const f = $('fileSelfie'); f.value = ''; f.click(); },
-  rtype: d => { S.report.title = val('rTitle'); S.report.comment = val('rComment'); S.report.type = d.v; render(); },
-  kids: d => { S.report.title = val('rTitle'); S.report.comment = val('rComment'); S.report.kids = Math.max(0, S.report.kids + Number(d.v)); render(); },
-  addPhotos: () => { S.report.title = val('rTitle'); S.report.comment = val('rComment'); const f = $('filePhotos'); f.value=''; f.click(); },
-  rmPhoto: d => { S.report.title = val('rTitle'); S.report.comment = val('rComment'); S.report.photos.splice(Number(d.v),1); render(); },
+  doItem: d => { const k = d.v; S.report = {type: k.startsWith('afisha:') ? 'afisha' : k, afishaId: k.startsWith('afisha:') ? k.slice(7) : null, kids:10, photos:[], checks:[]}; go('report'); },
+  rtype: d => { keepReport(); S.report.type = d.v; render(); },
+  kids: d => { keepReport(); S.report.kids = Math.max(0, S.report.kids + Number(d.v)); render(); },
+  addPhotos: () => { keepReport(); pickPhotos('report', true); },
+  rmPhoto: d => { keepReport(); S.report.photos.splice(Number(d.v),1); render(); },
+  mark: d => { keepReport(); S.pendingMark = d.v; const f = $('fileSelfie'); f.value = ''; f.click(); },
   sendReport: () => run('Отправляем отчёт…', async () => {
-    const R = S.report; R.title = val('rTitle'); R.comment = val('rComment');
+    keepReport(); const R = S.report, D = S.data.report;
     if(!R.photos.length) throw new Error('Добавь хотя бы одно фото');
-    if(R.type==='afisha' && !R.title) throw new Error('Напиши, какая была афиша');
-    await api('submitReport', {parkId:S.parkId, type:R.type, title:R.title, kids:R.kids, comment:R.comment, photos:R.photos});
-    S.report = {type:R.type, kids:10, photos:[]}; haptic('success'); toast('Отчёт отправлен ✅'); go(hasReal('animator','senior') ? 'home' : 'review');
+    const afishaId = R.type==='afisha' && R.afishaId!=='other' ? R.afishaId : '';
+    if(R.type==='afisha' && !afishaId && !R.title) throw new Error('Напиши, какая была афиша');
+    const checklist = R.type==='duties' ? R.checks.map(i => D.duties[i]).filter(Boolean) : [];
+    await api('submitReport', {parkId:S.parkId, type:R.type, title:R.title, kids:R.kids, comment:R.comment, photos:R.photos, afishaId, checklist});
+    S.report = {type:null, kids:10, photos:[], checks:[]}; haptic('success'); toast('Отчёт отправлен ✅'); go('home');
   }),
+
+  banRange: d => { S.banRange = d.v; S.data.banquets = null; render(); load(); },
+  timing: d => { S.timing = S.timing===d.v ? null : d.v; render(); },
+  banDone: d => confirmBox('Отметить банкет как проведённый? Старший получит уведомление и подтвердит.', () => run('Отмечаем…', async () => { await api('banquetDone',{id:d.v}); haptic('success'); toast('Отмечено. Ждём подтверждения старшего'); await load(); })),
+
+  kbSection: d => { S.kbSection = d.v; S.sub = 'kbSection'; render(); window.scrollTo(0,0); },
+  ack: d => run('Сохраняем…', async () => { await api('newsAck',{id:d.v}); const n = S.data.news.find(x => x.id===d.v); if(n) n.read = true; render(); }),
+
+  openLesson: d => { S.lesson = d.v; S.sub = 'lesson'; render(); window.scrollTo(0,0); },
+  lessonDone: d => run('Сохраняем…', async () => { await api('lessonDone',{no:d.v}); haptic('success'); toast('Урок пройден ✅'); S.sub = 'learning'; S.data.learning = null; render(); await load(); }),
+  startQuiz: () => run('Загружаем тест…', async () => { const q = await api('quizGet'); S.quiz = {questions:q, answers:q.map(()=>null)}; S.sub = 'quiz'; render(); window.scrollTo(0,0); }),
+  qAns: d => { const [i,j] = d.v.split(':').map(Number); S.quiz.answers[i] = j; render(); },
+  quizSubmit: () => run('Проверяем…', async () => {
+    if(S.quiz.answers.some(a => a==null)) throw new Error('Ответь на все вопросы');
+    S.quiz.result = await api('quizSubmit',{answers:S.quiz.answers}); S.data.learning = null; haptic(S.quiz.result.passed?'success':'warning'); render(); window.scrollTo(0,0);
+  }),
+
+  month: d => { S.month = d.v; S.data.salary = null; render(); load(); },
+
+  swapType: d => { keepSwap(); S.swap.type = d.v; render(); },
+  swPhoto: () => { keepSwap(); pickPhotos('swap', false); },
+  sendSwap: () => run('Отправляем…', async () => {
+    keepSwap(); const W = S.swap, D = S.data.swap;
+    const s = D.shifts.find(x => x.id === W.shiftId) || D.shifts[0];
+    const date = s ? s.date : val('swDate');
+    await api('submitRequest', {parkId:S.parkId, type:W.type, date, shiftId: s ? s.id : '', replacement: val('swRepl'), reason: W.reason, photo: W.photo || ''});
+    S.swap = {type:W.type}; haptic('success'); toast('Заявка отправлена старшему ✅'); S.data.swap = null; render(); await load();
+  }),
+
+  incType: d => { keepInc(); S.inc.type = d.v; render(); },
+  incUrg: d => { keepInc(); S.inc.urgent = d.v==='1'; render(); },
+  incPhoto: () => { keepInc(); pickPhotos('inc', true); },
+  incRm: d => { keepInc(); S.inc.photos.splice(Number(d.v),1); render(); },
+  sendInc: () => run('Отправляем…', async () => {
+    keepInc(); const I = S.inc;
+    if(!I.text) throw new Error('Опиши, что случилось');
+    await api('submitIncident', {parkId:S.parkId, type:I.type, urgent:I.urgent, place:I.place, text:I.text, photos:I.photos});
+    S.inc = {type:'injury', urgent:true, photos:[]}; haptic('success'); toast('Отправлено. Руководитель и УМ уже получили сообщение'); go('home');
+  }),
+
+  taskDone: d => { S.taskId = d.v; pickPhotos('task', false); },
 
   openPhoto: d => openLink('https://drive.google.com/file/d/'+encodeURIComponent(d.v)+'/view'),
   accept: d => run('Сохраняем…', async () => { await api('review',{id:d.v, ok:true}); toast('Принят ✅'); S.data.review=null; render(); await load(); }),
   startReturn: d => { S.returning = d.v; render(); },
   cancelReturn: () => { S.returning = null; render(); },
   doReturn: d => run('Сохраняем…', async () => { await api('review',{id:d.v, ok:false, note:val('retNote')}); S.returning=null; toast('Вернули на доработку'); S.data.review=null; render(); await load(); }),
-
   toggleShift: () => { S.showAddShift = !S.showAddShift; render(); },
-  addShift: () => run('Сохраняем смену…', async () => {
-    await api('saveShift', {parkId:S.parkId, date:S.date||S.today, tgId:val('shPerson'), start:val('shStart'), end:val('shEnd')});
-    toast('Смена сохранена, сотрудник получил сообщение'); S.showAddShift=false; await load();
-  }),
+  addShift: () => run('Сохраняем смену…', async () => { await api('saveShift', {parkId:S.parkId, date:S.date||S.today, tgId:val('shPerson'), start:val('shStart'), end:val('shEnd')}); toast('Смена сохранена'); S.showAddShift=false; await load(); }),
   delShift: d => confirmBox('Удалить смену?', () => run('Удаляем…', async () => { await api('deleteShift',{id:d.v}); await load(); })),
-
-  newBan: () => { S.banForm = {date:S.date||S.today, need:2}; render(); },
+  newBan: () => { S.banForm = {date:S.today, need:2}; render(); },
   editBan: d => { const b = S.data.banquets.find(x => x.id===d.v); S.banForm = Object.assign({}, b); render(); },
   closeBan: () => { S.banForm = null; render(); },
   need: d => { readBan(); S.banForm.need = Math.max(1, Math.min(10, (Number(S.banForm.need)||1) + Number(d.v))); render(); },
-  saveBan: () => run('Сохраняем банкет…', async () => {
-    readBan(); const F = S.banForm;
+  saveBan: () => run('Сохраняем банкет…', async () => { readBan(); const F = S.banForm;
     await api('saveBanquet', {id:F.id, parkId:S.parkId, date:F.date, start:F.start, end:F.end, title:F.title, kids:F.kids, pack:F.pack, extras:F.extras, need:F.need, comment:F.comment});
-    toast(F.id ? 'Банкет обновлён' : 'Банкет загружен, старший получил уведомление ✅'); S.date = F.date; S.banForm = null; S.data.banquets = null; render(); await load();
-  }),
+    toast(F.id ? 'Банкет обновлён' : 'Банкет загружен ✅'); S.banForm = null; S.data.banquets = null; render(); await load(); }),
   openAssign: d => run('Загружаем команду…', async () => {
     const b = S.data.banquets.find(x => x.id===d.v);
     const [team, shifts, other] = await Promise.all([api('team',{parkId:S.parkId}), api('shifts',{parkId:S.parkId,date:b.date}), api('banquets',{parkId:S.parkId,from:b.date,to:b.date})]);
-    S.assign = {ban:b, sel:b.animators.map(a=>a.tgId), people: team.members.filter(u => u.roles.some(r=>r==='animator'||r==='senior')), shifts, other: other.filter(x=>x.id!==b.id)};
-    render();
-  }),
+    S.assign = {ban:b, sel:b.animators.map(a=>a.tgId), people: team.members.filter(u => u.roles.some(r=>r==='animator'||r==='senior')), shifts, other: other.filter(x=>x.id!==b.id)}; render(); }),
   closeAssign: () => { S.assign = null; render(); },
   toggleA: d => { const s = S.assign.sel, i = s.indexOf(d.v); if(i>=0) s.splice(i,1); else s.push(d.v); render(); },
-  saveAssign: () => run('Назначаем…', async () => { await api('assign',{id:S.assign.ban.id, animators:S.assign.sel}); toast('Готово! Аниматоры получили сообщение ✅'); haptic('success'); S.assign=null; await load(); }),
-
+  saveAssign: () => run('Назначаем…', async () => { await api('assign',{id:S.assign.ban.id, animators:S.assign.sel}); toast('Готово! Аниматоры получили сообщение ✅'); S.assign=null; await load(); }),
   setPoint: () => confirmBox('Сохранить твоё текущее место как точку парка «'+park().name+'»? Делай это, только когда стоишь в парке.', () => run('Определяем геолокацию…', async () => {
-    const loc = await getLocation();
-    await api('setParkPoint', {parkId:S.parkId, lat:loc.lat, lng:loc.lng});
-    const p = S.parks.find(x => x.id===S.parkId); p.hasPoint = true; toast('Точка парка сохранена ✅'); render();
-  })),
+    const loc = await getLocation(); await api('setParkPoint', {parkId:S.parkId, lat:loc.lat, lng:loc.lng});
+    const p = S.parks.find(x => x.id===S.parkId); p.hasPoint = true; toast('Точка парка сохранена ✅'); render(); })),
   approve: d => run('Подтверждаем…', async () => { await api('approve',{tgId:d.v, ok:true}); toast('Доступ открыт ✅'); await load(); }),
   reject: d => confirmBox('Отклонить заявку?', () => run('Сохраняем…', async () => { await api('approve',{tgId:d.v, ok:false}); await load(); })),
 };
-
+function keepSwap(){ const W = S.swap; if($('swReason')) W.reason = val('swReason'); if($('swShift')) W.shiftId = val('swShift'); if($('swDate')) W.date = val('swDate'); }
+function keepInc(){ const I = S.inc; if($('incPlace')) I.place = val('incPlace'); if($('incText')) I.text = val('incText'); }
 function readBan(){ const F = S.banForm; F.date=val('bDate'); F.start=val('bStart'); F.end=val('bEnd'); F.title=val('bTitle'); F.kids=val('bKids'); F.pack=val('bPack'); F.extras=val('bExtras'); F.comment=val('bComment'); }
 function confirmBox(text, fn){ if(tg && tg.showConfirm && tg.isVersionAtLeast && tg.isVersionAtLeast('6.2')) tg.showConfirm(text, ok => { if(ok) fn(); }); else if(window.confirm(text)) fn(); }
 
@@ -527,26 +816,36 @@ async function register(body){
 }
 
 const C = {
-  park: el => { S.parkId = el.value; go(S.tab); },
+  park: el => { S.parkId = el.value; S.data = {}; go(S.tab); },
   date: el => { if(el.value){ S.date = el.value; S.data[S.tab] = null; render(); load(); } },
+  rAfisha: el => { keepReport(); S.report.afishaId = el.value; render(); },
+  chk: el => { const i = Number(el.dataset.v), c = S.report.checks; if(el.checked){ if(!c.includes(i)) c.push(i); } else c.splice(c.indexOf(i),1); },
+  swShift: el => { keepSwap(); S.swap.shiftId = el.value; const s = S.data.swap.shifts.find(x => x.id===el.value); S.swap.date = s ? s.date : null; render(); },
 };
 
-document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if(!el) return; const f = A[el.dataset.a]; if(f){ e.preventDefault(); f(el.dataset, el); } });
+document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if(!el || el.disabled) return; const f = A[el.dataset.a]; if(f){ e.preventDefault(); f(el.dataset, el); } });
 document.addEventListener('change', e => { const el = e.target.closest('[data-c]'); if(el && C[el.dataset.c]) C[el.dataset.c](el); });
+document.addEventListener('input', e => { if(e.target.dataset && e.target.dataset.i==='kbq'){ S.kbq = e.target.value; const b = $('kbBody'); if(b) b.innerHTML = kbBody(); } });
 
 $('fileSelfie').addEventListener('change', async e => {
   const file = e.target.files[0]; if(!file) return;
   await run('Проверяем, что ты в парке…', async () => {
     const [loc, photo] = await Promise.all([getLocation(), compress(file, 900, 0.7)]);
     busy('Сохраняем отметку…');
-    const r = await api('checkin', {parkId:S.parkId, kind:S.pendingMark, lat:loc.lat, lng:loc.lng, acc:loc.acc, photo});
+    const r = await api('checkin', {parkId:S.parkId, kind:S.pendingMark, lat:loc.lat, lng:loc.lng, acc:loc.acc, photo, comment: S.report.comment || ''});
     haptic('success'); toast((S.pendingMark==='in' ? 'Приход отмечен в ' : 'Уход отмечен в ')+r.ts+' ✅');
-    await load();
+    S.report = {type:null, kids:10, photos:[], checks:[]}; go('home');
   });
 });
 $('filePhotos').addEventListener('change', async e => {
-  const files = Array.from(e.target.files || []).slice(0, 5 - S.report.photos.length); if(!files.length) return;
-  await run('Готовим фото…', async () => { for(const f of files) S.report.photos.push(await compress(f, 1280, 0.72)); render(); });
+  const files = Array.from(e.target.files || []); if(!files.length) return;
+  const t = pickTarget;
+  await run('Готовим фото…', async () => {
+    if(t==='report'){ for(const f of files.slice(0, 5 - S.report.photos.length)) S.report.photos.push(await compress(f, 1280, 0.72)); render(); }
+    if(t==='inc'){ for(const f of files.slice(0, 3 - S.inc.photos.length)) S.inc.photos.push(await compress(f, 1280, 0.72)); render(); }
+    if(t==='swap'){ S.swap.photo = await compress(files[0], 1280, 0.72); render(); }
+    if(t==='task'){ const photo = await compress(files[0], 1280, 0.72); busy('Сохраняем…'); await api('taskDone', {id:S.taskId, photo}); haptic('success'); toast('Задача выполнена ✅'); S.data.tasks = null; render(); await load(); }
+  });
 });
 
 boot();
