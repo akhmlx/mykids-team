@@ -211,8 +211,10 @@ const IC = { home: ic('<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H10v6H4a1 1 0
   play: '<svg width="18" height="18" viewBox="0 0 24 24" fill="#1B1530" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>' };
 
 function isLead(){ return hasReal('senior') && !isAdmin(); }
-function hiddenTabs(){ return isLead() ? ['report','kb','team'] : []; }
+function isMgr(){ return hasReal('manager_dr') && !isAdmin() && !onShiftRole(); }
+function hiddenTabs(){ return isLead() ? ['report','kb','team'] : isMgr() ? ['held'] : []; }
 function tabs(){
+  if(isMgr()) return [['home','Главная',IC.home],['banquets','Банкеты',IC.cake],['shifts','Смены',IC.cal],['tasksTab','Задачи',IC.tasks]];
   if(isLead()) return [['home','Главная',IC.home],['banquets','Банкеты',IC.cake],['tasksTab','Задачи',IC.tasks],['budget','Бюджет',IC.wallet],['shifts','Смены',IC.cal]];
   const t = [], shift = onShiftRole();
   if(shift) t.push(['home','Главная',IC.home]);
@@ -238,7 +240,7 @@ function render(){
   if(!T.length){ app.innerHTML = '<div class="center"><h1>Нет разделов</h1><p class="muted">Для твоей роли экраны ещё в работе.</p></div>'; return; }
   const hid = hiddenTabs().includes(S.tab);
   if(!T.some(t => t[0] === S.tab) && !hid) S.tab = T[0][0];
-  const body = (hid ? '<button class="back" data-a="tab" data-v="home">← Главная</button>' : '')+({home:viewHome, summary:viewSummary, report:viewReport, review:viewReview, shifts:viewShifts, banquets:viewBanquets, team:viewTeam, kb:viewKb, tasksTab:viewTasks, budget:viewBudget})[S.tab]();
+  const body = (hid ? '<button class="back" data-a="tab" data-v="home">← Главная</button>' : '')+({home:viewHome, summary:viewSummary, report:viewReport, review:viewReview, shifts:viewShifts, banquets:viewBanquets, team:viewTeam, kb:viewKb, tasksTab:viewTasks, budget:viewBudget, held:viewHeld})[S.tab]();
   const nav = T.length < 2 ? '' : '<nav class="nav"><div class="in">'+T.map(t =>
     '<button data-a="tab" data-v="'+t[0]+'" class="'+(t[0]===S.tab?'on':'')+'">'+t[2]+t[1]+'</button>').join('')+'</div></nav>';
   app.innerHTML = '<div class="page">'+body+'</div>'+nav;
@@ -291,6 +293,7 @@ function viewRejected(){ return '<div class="center"><h1>Заявка откло
 
 /* --- главная --- */
 function viewHome(){
+  if(isMgr()) return viewMgrHome();
   const D = S.data.home, first = S.me.name.split(' ').slice(-1)[0] === S.me.name ? S.me.name : S.me.name.split(' ')[0];
   const head = '<div class="between"><div class="col"><span class="sub">'+esc(park().name||'')+' · '+esc(hasReal('senior')?'старший аниматор':'аниматор')+'</span><h1>Привет, '+esc(first)+'!</h1></div>'+avatar(S.me.name,44)+'</div>';
   if(!D) return head+loading();
@@ -348,6 +351,49 @@ function viewHome(){
     '<span style="font-size:14px;color:#CFC8F2">'+String(sal.hours).replace('.',',')+' ч · '+sal.banquets+' банкет'+plural(sal.banquets,'','а','ов')+'</span></button>';
   if(L) return head+leadTop(L)+shift+quick+todo+sched+tasks+salary;
   return head+shift+quick+todo+sched+tasks+bq+salary;
+}
+
+/* ========== МЕНЕДЖЕР ДР ========== */
+function viewMgrHome(){
+  if(S.banForm) return viewBanForm();
+  const D = S.data.home, first = S.me.name.split(' ')[0];
+  let html = '<div class="between"><div class="col"><span class="sub">'+esc(park().name||'')+' · менеджер ДР</span><h1>Привет, '+esc(first)+'!</h1></div>'+avatar(S.me.name,44)+'</div>'+
+    '<button class="btn block" data-a="newBan" style="min-height:56px;font-size:17px">+ Новый банкет</button>';
+  if(!D) return html+loading();
+  const came = D.onShift.filter(s => s.inAt).length;
+  html += '<div class="card" style="gap:0"><div class="between" style="margin-bottom:4px"><h2>Сегодня на смене</h2><span class="small" style="font-weight:800">'+came+' из '+D.onShift.length+' пришли</span></div>'+
+    (D.onShift.length ? D.onShift.map(s => '<div class="item" style="border-top:1px solid var(--line)">'+avatar(s.name,40)+
+      '<div class="col" style="flex:1;gap:1px"><b style="font-size:15px">'+esc(s.name)+(s.senior?' <span class="tag t-v">Старший</span>':'')+'</b>'+
+      '<span class="small" style="font-weight:700;color:'+(s.outAt?'var(--muted)':s.inAt?'var(--ok)':'var(--warn)')+'">'+(s.outAt ? 'Ушёл(ла) в '+esc(s.outAt) : s.inAt ? 'Пришёл(ла) в '+esc(s.inAt) : 'Ещё не отметился(ась)')+'</span>'+
+      (s.now ? '<span class="small" style="font-weight:800;color:'+(/до/.test(s.now)?'var(--bad)':'var(--ok)')+'">'+esc(s.now)+'</span>' : '')+
+      (s.banquets.length ? '<span class="small muted">Банкет в '+s.banquets.map(esc).join(', ')+'</span>' : '')+'</div>'+
+      '<b class="small" style="flex-shrink:0">'+esc(s.start)+'–'+esc(s.end)+'</b></div>').join('') : '<div class="empty" style="padding:8px">В графике на сегодня никого</div>')+'</div>';
+  html += '<div class="card" style="gap:0"><div class="between" style="margin-bottom:4px"><h2>Брони на неделю</h2><button class="btn ghost sm" data-a="tab" data-v="banquets" style="border:0">Все →</button></div>'+
+    (D.week.length ? D.week.map(b => '<button class="item" data-a="mgrOpenBan" data-v="'+esc(b.date)+'" style="border:0;border-top:1px solid var(--line);background:none;width:100%;text-align:left;cursor:pointer;color:var(--ink)">'+
+      '<div class="col" style="flex:1;gap:1px"><b style="font-size:15px">'+esc(dayLabel(b.date))+', '+esc(b.start)+' · '+esc(b.title)+'</b><span class="small muted">'+(b.animators.length ? esc(b.animators.join(', ')) : 'аниматоры не назначены')+(b.mine?' · твоя бронь':'')+'</span></div>'+
+      '<span class="small" style="flex-shrink:0;font-weight:800;text-align:right;color:'+(b.cancelled?'var(--muted)':b.finishedAt?'var(--ok)':b.startedAt?'var(--warn)':b.live==='late'?'var(--bad)':b.live==='nomark'?'var(--muted)':b.ok?'var(--ok)':'var(--warn)')+'">'+
+      (b.cancelled?'Отменён':b.finishedAt?'Закончился в '+esc(b.finishedAt):b.startedAt?'Идёт с '+esc(b.startedAt):b.live==='late'?'Не начат':b.live==='nomark'?'Без отметки':b.ok?'Аниматоры есть':'Ждёт старшего')+'</span></button>').join('') : '<div class="empty" style="padding:8px">Броней на неделю пока нет</div>')+'</div>';
+  html += '<div class="card" style="gap:0"><div class="between" style="margin-bottom:4px"><h2>Кто что откатал</h2><button class="btn ghost sm" data-a="tab" data-v="held" style="border:0">Все '+D.heldCount+' →</button></div>'+
+    '<span class="small muted" style="margin-bottom:4px">Банкеты в '+esc(monthIn(D.monthName))+'</span>'+
+    (D.held.length ? D.held.map(heldRow).join('') : '<div class="empty" style="padding:8px">В этом месяце банкетов ещё не было</div>')+'</div>';
+  return html;
+}
+const DONE_LBL = {confirmed:['засчитан','var(--ok)'], pending:['ждёт старшего','var(--warn)'], rejected:['не подтверждён','var(--bad)'], '':['не отметил(а)','var(--muted)']};
+function heldRow(b){
+  const st = {done:[b.finishedAt?'Закончился в '+b.finishedAt:'Прошёл','t-ok'], live:[b.startedAt?'Идёт с '+b.startedAt:'Идёт сейчас','t-warn'], soon:['Сегодня','t-v']}[b.state];
+  return '<div class="col" style="gap:4px;padding:10px 0;border-top:1px solid var(--line)"><div class="between" style="align-items:flex-start;gap:8px"><b style="font-size:15px">'+esc(dayLabel(b.date))+', '+esc(b.start)+'–'+esc(b.end)+' · '+esc(b.title)+'</b><span class="tag '+st[1]+'" style="flex-shrink:0">'+st[0]+'</span></div>'+
+    '<span class="small muted">'+[b.pack?'Пакет '+b.pack:'', b.theme, b.extras, Number(b.kids)>0?b.kids+' детей':''].filter(Boolean).map(esc).join(' · ')+'</span>'+
+    (b.people.length ? '<div class="pills">'+b.people.map(p => '<span class="tag" style="background:var(--bg);font-size:13px;padding:5px 10px">'+esc(p.name)+' · <span style="color:'+DONE_LBL[p.done][1]+'">'+DONE_LBL[p.done][0]+'</span></span>').join('')+'</div>' : '<span class="small" style="color:var(--bad);font-weight:800">Аниматоры не были назначены</span>')+'</div>';
+}
+function viewHeld(){
+  const D = S.data.held, m = S.month || S.today.slice(0,7);
+  const prev = (() => { const [y,mm] = S.today.slice(0,7).split('-').map(Number); return mm===1 ? (y-1)+'-12' : y+'-'+('0'+(mm-1)).slice(-2); })();
+  let html = header('Кто что откатал', park().name||'')+'<div class="seg"><button class="'+(m===S.today.slice(0,7)?'on':'')+'" data-a="heldMonth" data-v="'+S.today.slice(0,7)+'">Этот месяц</button><button class="'+(m===prev?'on':'')+'" data-a="heldMonth" data-v="'+prev+'">Прошлый месяц</button></div>';
+  if(!D) return html+loading();
+  html += '<div class="grid3"><div class="tile"><b>'+D.list.length+'</b><span>банкет'+plural(D.list.length,'','а','ов')+'</span></div><div class="tile"><b>'+D.kids+'</b><span>детей</span></div><div class="tile"><b>'+D.people.length+'</b><span>аниматор'+plural(D.people.length,'','а','ов')+'</span></div></div>';
+  if(D.people.length) html += '<div class="card" style="gap:0"><h2 style="margin-bottom:4px">По аниматорам</h2>'+D.people.map(p => '<div class="between" style="padding:8px 0;border-top:1px solid var(--line)"><span class="row" style="gap:10px">'+avatar(p.name,32)+'<b>'+esc(p.name)+'</b></span><b>'+p.count+' банкет'+plural(p.count,'','а','ов')+'</b></div>').join('')+'</div>';
+  html += '<div class="card" style="gap:0"><h2 style="margin-bottom:4px">Все банкеты</h2>'+(D.list.length ? D.list.map(heldRow).join('') : '<div class="empty" style="padding:8px">Банкетов не было</div>')+'</div>';
+  return html;
 }
 
 /* ========== СТАРШИЙ АНИМАТОР ========== */
@@ -538,20 +584,24 @@ function viewBanquets(){
     const props = b.propsNote ? '<div class="small" style="display:flex;gap:8px;align-items:center;border-radius:12px;padding:8px 10px;font-weight:800;'+(/готов/i.test(b.propsNote)?'background:var(--ok-l);color:var(--ok)':'background:var(--warn-l);color:var(--warn)')+'">'+esc(b.propsNote)+'</div>' : '';
     const started = b.date < S.today || (b.date===S.today && nowHM() >= b.start);
     let doneBtn = '';
-    if(b.mine && onShiftRole()){
-      if(b.myDone==='confirmed') doneBtn = '<span class="tag t-ok" style="align-self:flex-start;font-size:13px;padding:6px 10px">Засчитан в зарплату</span>';
-      else if(b.myDone==='pending') doneBtn = '<span class="tag t-warn" style="align-self:flex-start;font-size:13px;padding:6px 10px">Ждёт подтверждения старшего</span>';
-      else if(b.myDone==='rejected') doneBtn = '<span class="tag t-bad" style="align-self:flex-start;font-size:13px;padding:6px 10px">Старший не подтвердил</span>';
-      else if(started) doneBtn = '<button class="btn green sm" data-a="banDone" data-v="'+esc(b.id)+'">✓ Я провёл(а) этот банкет</button>';
-    }
+    const runner = !b.cancelled && onShiftRole() && (b.mine || hasReal('senior'));
+    if(b.myDone==='confirmed') doneBtn = '<span class="tag t-ok" style="align-self:flex-start;font-size:13px;padding:6px 10px">Засчитан в зарплату</span>';
+    else if(b.myDone==='pending') doneBtn = '<span class="tag t-warn" style="align-self:flex-start;font-size:13px;padding:6px 10px">Ждёт подтверждения старшего</span>';
+    else if(b.myDone==='rejected') doneBtn = '<span class="tag t-bad" style="align-self:flex-start;font-size:13px;padding:6px 10px">Старший не подтвердил</span>';
+    else if(runner && b.date===S.today && !b.startedAt) doneBtn = '<button class="btn sm" data-a="banStart" data-v="'+esc(b.id)+'">▶ Начать банкет</button>';
+    else if(runner && b.startedAt && !b.finishedAt) doneBtn = '<button class="btn green sm" data-a="banFinish" data-v="'+esc(b.id)+'">⏹ Завершить банкет</button>';
+    else if(b.mine && onShiftRole() && started && !b.startedAt && b.date < S.today) doneBtn = '<button class="btn green sm" data-a="banDone" data-v="'+esc(b.id)+'">✓ Я провёл(а) этот банкет</button>';
+    const liveTag = b.cancelled ? '' : b.finishedAt ? '<span class="tag t-ok">Закончился в '+esc(b.finishedAt)+'</span>' : b.startedAt ? '<span class="tag t-warn">Идёт с '+esc(b.startedAt)+'</span>' :
+      b.live==='late' ? '<span class="tag t-bad">Не начат</span>' : '';
     return dateHead+'<div class="card"><div class="between" style="align-items:flex-start"><div class="col"><span style="font-family:Unbounded,sans-serif;font-size:18px;font-weight:700">'+esc(b.start)+' – '+esc(b.end)+'</span><b style="font-size:16px">'+esc(b.title)+'</b>'+
-      '<span class="small muted">'+[b.pack, b.hall, b.extras].filter(Boolean).map(esc).join(' · ')+'</span></div>'+(Number(b.kids)>0?'<span class="tag t-v">'+esc(b.kids)+' детей</span>':'')+'</div>'+
+      '<span class="small muted">'+[b.pack?'Пакет '+b.pack:'', b.theme, b.character?'Персонаж: '+b.character:'', b.age, b.lang && b.lang!=='Русский' ? 'язык: '+b.lang : '', b.seating?'посадка: '+b.seating:'', b.hall].filter(Boolean).map(esc).join(' · ')+'</span>'+
+      (b.extras ? '<span class="small" style="font-weight:700">➕ '+esc(b.extras)+'</span>' : '')+(b.cancelled?'<span class="tag t-bad" style="align-self:flex-start">Отменён</span>':'')+(liveTag?'<div>'+liveTag+'</div>':'')+'</div>'+(Number(b.kids)>0?'<span class="tag t-v">'+esc(b.kids)+' детей</span>':'')+'</div>'+
       '<div class="pills">'+(b.animators.length ? b.animators.map(a => '<span class="tag" style="background:'+(a.tgId===S.me.tgId?'var(--violet-l)':'var(--bg)')+';font-size:13px;padding:5px 10px">'+esc(a.tgId===S.me.tgId?'Ты':a.name)+'</span>').join('') :
         '<span class="tag t-warn" style="font-size:13px;padding:5px 10px">Аниматоры ещё не назначены'+(b.need?' (нужно '+b.need+')':'')+'</span>')+'</div>'+
       (lead && !ok && b.animators.length ? '<span class="small" style="color:var(--warn);font-weight:800">Нужно ещё '+(b.need-b.animators.length)+'</span>' : '')+
-      props+(S.timing===b.id ? '<div class="small" style="white-space:pre-line;background:var(--bg);border-radius:12px;padding:10px">'+(b.comment ? esc(b.comment) : 'Тайминг пока не добавлен')+'</div>' : '')+doneBtn+
+      props+(S.timing===b.id ? '<div class="small" style="white-space:pre-line;background:var(--bg);border-radius:12px;padding:10px">'+(b.customer?'Заказчик: '+esc(b.customer)+'\n':'')+(b.timing ? '<b>Тайминг</b>\n'+esc(b.timing) : 'Тайминг пока не добавлен')+(b.comment ? '\n\n💬 '+esc(b.comment) : '')+'</div>' : '')+doneBtn+
       '<div class="between"><span class="small muted">Менеджер ДР: '+esc(b.manager)+'</span><div class="row">'+
-      (manage ? '<button class="btn ghost sm" data-a="editBan" data-v="'+esc(b.id)+'">Изменить</button>' : '')+
+      (manage && !b.cancelled ? '<button class="btn ghost sm" data-a="editBan" data-v="'+esc(b.id)+'">Изменить</button>' : '')+
       (lead ? '<button class="btn ghost sm" data-a="openAssign" data-v="'+esc(b.id)+'">Назначить</button>' : '')+
       '<button class="btn sm" data-a="timing" data-v="'+esc(b.id)+'">Тайминг</button></div></div></div>';
   }).join('');
@@ -730,17 +780,80 @@ function viewReview(){
       '<textarea class="inp" id="retNote" placeholder="Что исправить?"></textarea><div class="row"><button class="btn red sm" style="flex:1" data-a="doReturn" data-v="'+esc(r.id)+'">Вернуть</button><button class="btn ghost sm" style="flex:1" data-a="cancelReturn">Отмена</button></div>' :
       '<div class="row"><button class="btn green sm" style="flex:1" data-a="accept" data-v="'+esc(r.id)+'">Принять</button><button class="btn ghost sm" style="flex:1" data-a="startReturn" data-v="'+esc(r.id)+'">Вернуть</button></div>') : '')+'</div>').join('');
 }
+function catOf(){ return (S.data.home && S.data.home.options) || S.banOpts || {packs:[], programs:{}, characters:[], extras:[], langs:['Русский','Казахский','Английский']}; }
+function toM(t){ const m = /^(\d{1,2}):(\d{2})/.exec(t||''); return m ? Number(m[1])*60+Number(m[2]) : null; }
+function toT(m){ m = Math.max(0, Math.min(23*60+59, m)); return ('0'+Math.floor(m/60)).slice(-2)+':'+('0'+m%60).slice(-2); }
+function dur(x){ const a = toM(x.start), b = toM(x.end); return a!==null && b!==null && b>a ? b-a : (x.mins||15); }
+function retime(){ const F = S.banForm; let t = toM(F.start) ?? 15*60;
+  F.blocks.concat(F.extras).forEach(x => { const d = dur(x); x.start = toT(t); x.end = toT(t+d); t += d; }); }
+function newForm(o){
+  const F = Object.assign({date:S.today, start:'15:00', need:1, blocks:[], extras:[], flags:[], lang:'Русский'}, o||{});
+  return F;
+}
+function setPack(name){
+  const F = S.banForm, P = catOf().packs.find(p => p.name===name);
+  F.pack = name;
+  F.blocks = P ? P.blocks.map(b => ({name:b.name, type:b.choice||'', needChoice:!!b.choice, choice:'', mins:b.mins})) : [];
+  F.blocks.forEach(b => { b.start=''; b.end=''; });
+  let t = toM(F.start) ?? 15*60; F.blocks.forEach(b => { b.start = toT(t); b.end = toT(t+b.mins); t += b.mins; });
+}
+function progSelect(id, type, val){
+  const L = (catOf().programs[type]||[]);
+  return '<select class="inp" id="'+id+'" style="min-height:40px"><option value="">'+esc(type)+' — выбери</option>'+L.concat(val && !L.some(p=>p.name===val) ? [{name:val}] : []).map(p => '<option'+(p.name===val?' selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select>';
+}
+function timeRow(pfx, x){
+  return '<div class="row" style="gap:6px"><input class="inp" type="time" id="'+pfx+'s" value="'+esc(x.start||'')+'" aria-label="Начало" style="min-height:40px;flex:1"><span class="muted">–</span><input class="inp" type="time" id="'+pfx+'e" value="'+esc(x.end||'')+'" aria-label="Конец" style="min-height:40px;flex:1"></div>';
+}
 function viewBanForm(){
-  const F = S.banForm;
-  return '<button class="back" data-a="closeBan">← Назад</button>'+header(F.id?'Изменить банкет':'Новый банкет')+'<div class="card">'+
-    '<div class="grid2"><label class="f">Дата<input class="inp" type="date" id="bDate" value="'+esc(F.date)+'"></label><label class="f">Детей<input class="inp" type="number" inputmode="numeric" id="bKids" value="'+esc(F.kids||'')+'"></label></div>'+
-    '<div class="grid2"><label class="f">Начало<input class="inp" type="time" id="bStart" value="'+esc(F.start||'14:00')+'"></label><label class="f">Конец<input class="inp" type="time" id="bEnd" value="'+esc(F.end||'16:00')+'"></label></div>'+
-    '<label class="f">Именинник и возраст<input class="inp" id="bTitle" placeholder="ДР Евы, 5 лет" value="'+esc(F.title||'')+'"></label>'+
-    '<label class="f">Пакет<input class="inp" id="bPack" placeholder="Тематический «Космос»" value="'+esc(F.pack||'')+'"></label>'+
-    '<label class="f">Доп. услуги<input class="inp" id="bExtras" placeholder="Аквагрим, шоу пузырей" value="'+esc(F.extras||'')+'"></label>'+
-    '<div class="between"><span class="small muted" style="font-weight:800">Нужно аниматоров</span><div class="stepper" style="width:180px"><button data-a="need" data-v="-1" aria-label="Меньше">−</button><b>'+F.need+'</b><button data-a="need" data-v="1" aria-label="Больше">+</button></div></div>'+
-    '<label class="f">Комментарий, тайминг<textarea class="inp" id="bComment">'+esc(F.comment||'')+'</textarea></label></div>'+
-    '<button class="btn block" data-a="saveBan">'+(F.id?'Сохранить':'Загрузить банкет')+'</button>';
+  const F = S.banForm, K = catOf();
+  const inp = (id, label, v, ph, type) => '<label class="f">'+label+'<input class="inp" id="'+id+'"'+(type?' type="'+type+'"':'')+(type==='number'?' inputmode="numeric"':'')+' placeholder="'+esc(ph||'')+'" value="'+esc(v||'')+'"></label>';
+  let html = '<button class="back" data-a="closeBan">← Назад</button>'+header(F.id?'Изменить банкет':'Новый банкет');
+  html += '<div class="card"><h2>Гости</h2>'+
+    '<div class="grid2">'+inp('bCustomer','Имя заказчика',F.customer,'Евгения')+inp('bTitle','Имя именинника',F.title,'Артур')+'</div>'+
+    '<div class="grid2">'+inp('bAge','Возраст именинника',F.age,'5 лет')+inp('bKids','Детей',F.kids,'12','number')+'</div>'+
+    '<div class="grid2">'+inp('bSeat','Посадка',F.seating,'Банкетка 2')+'<label class="f">Язык проведения<select class="inp" id="bLang">'+K.langs.map(l => '<option'+(F.lang===l?' selected':'')+'>'+esc(l)+'</option>').join('')+'</select></label></div></div>';
+  html += '<div class="card"><h2>Когда и что</h2>'+
+    '<div class="grid2">'+inp('bDate','Дата',F.date,'','date')+inp('bStart','Начало',F.start,'','time')+'</div>'+
+    '<label class="f">Пакетное предложение<select class="inp" id="bPack" data-c="banPack"><option value="">Выбери пакет</option>'+K.packs.map(p => '<option'+(F.pack===p.name?' selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label>'+
+    '<div class="grid2">'+inp('bTheme','Тема (если тематический)',F.theme,'Принцессы')+
+    '<label class="f">Персонаж<input class="inp" id="bChar" list="charList" placeholder="Пикачу" value="'+esc(F.character||'')+'"><datalist id="charList">'+K.characters.map(c => '<option value="'+esc(c)+'">').join('')+'</datalist></label></div></div>';
+  // тайминг
+  html += '<div class="card" style="gap:10px"><div class="between"><h2>Тайминг</h2>'+(F.blocks.length||F.extras.length ? '<button class="btn ghost sm" data-a="banRetime">↻ От начала</button>' : '')+'</div>';
+  if(!F.pack) html += '<span class="small muted">Выбери пакет — программа пакета появится здесь, останется расставить время и выбрать шоу/квест.</span>';
+  else if(!F.blocks.length) html += '<span class="small muted">Для пакета «'+esc(F.pack)+'» в листе «Пакеты» нет программы. Добавь пункты через доп. услуги или заполни лист.</span>';
+  html += F.blocks.map((b,i) => '<div class="col" style="gap:6px;padding:10px 0;border-top:1px solid var(--line)"><b class="small">'+esc(b.name)+(b.needChoice?' <span style="color:var(--bad)">*</span>':'')+'</b>'+
+    (b.type ? progSelect('bb'+i+'c', b.type, b.choice) : '')+timeRow('bb'+i, b)+'</div>').join('');
+  html += '</div>';
+  // доп. услуги сверх пакета
+  html += '<div class="card" style="gap:10px"><h2>Доп. услуги сверх пакета</h2>'+
+    F.extras.map((x,i) => { const E = K.extras.find(e => e.name===x.name) || {};
+      return '<div class="col" style="gap:6px;padding:10px 0;border-top:1px solid var(--line)"><div class="between"><b class="small">➕ '+esc(x.name)+'</b><button class="btn ghost sm" data-a="banExDel" data-v="'+i+'" aria-label="Убрать услугу">✕</button></div>'+
+        (E.type ? progSelect('be'+i+'c', E.type, x.choice) : '')+timeRow('be'+i, x)+'</div>'; }).join('')+
+    (F.flags.length ? '<div class="pills">'+F.flags.map((f,i) => '<span class="tag t-v" style="font-size:13px;padding:6px 10px">➕ '+esc(f)+' <button data-a="banFlagDel" data-v="'+i+'" aria-label="Убрать" style="border:0;background:none;cursor:pointer;font-weight:800">✕</button></span>').join('')+'</div>' : '')+
+    (S.banAddEx ? '<div class="pills" style="flex-wrap:wrap">'+K.extras.map(e => '<button class="pill" data-a="banExAdd" data-v="'+esc(e.name)+'">'+esc(e.name)+'</button>').join('')+'</div>'
+      : '<button class="btn ghost block" data-a="banExOpen">+ Добавить доп. услугу</button>')+'</div>';
+  html += '<div class="card"><div class="between"><span class="small muted" style="font-weight:800">Нужно аниматоров</span><div class="stepper" style="width:180px"><button data-a="need" data-v="-1" aria-label="Меньше">−</button><b>'+F.need+'</b><button data-a="need" data-v="1" aria-label="Больше">+</button></div></div>'+
+    '<label class="f">Комментарий (если нужно)<textarea class="inp" id="bComment" rows="3" placeholder="Аллергия на шоколад, торт в 17:00">'+esc(F.comment||'')+'</textarea></label></div>';
+  html += availBlock();
+  html += '<button class="btn block" data-a="saveBan">'+(F.id?'Сохранить':'Загрузить банкет')+'</button>'+
+    (F.id ? '<button class="btn ghost block" data-a="cancelBan" data-v="'+esc(F.id)+'" style="color:var(--bad)">Отменить банкет</button>' : '');
+  return html;
+}
+function availBlock(){
+  const A = S.avail, F = S.banForm;
+  const all = F.blocks.concat(F.extras).filter(x => x.start && x.end);
+  const from = all.length ? all.map(x=>x.start).sort()[0] : F.start, to = all.length ? all.map(x=>x.end).sort().slice(-1)[0] : '';
+  let h = '<div class="card" style="gap:0"><div class="between" style="margin-bottom:4px"><h2>Кто свободен</h2><button class="btn ghost sm" data-a="banAvail">↻ Проверить</button></div>'+
+    '<span class="small muted" style="margin-bottom:6px">'+esc(dayLabel(F.date))+(from?', '+esc(from)+(to?'–'+esc(to):''):'')+'</span>';
+  if(!A) return h+'<div class="empty" style="padding:8px">Нажми «Проверить» — покажу, кто на смене и кто занят</div></div>';
+  if(A.key !== F.date+from+to) h += '<span class="small" style="color:var(--warn);font-weight:800;margin-bottom:6px">Время изменилось — нажми «Проверить» ещё раз</span>';
+  if(!A.people.length) return h+'<div class="empty" style="padding:8px">На этот день в графике никого нет</div></div>';
+  return h+A.people.map(p => {
+    const st = p.conflict ? ['Занят(а)','var(--bad)'] : p.outShift ? ['Не вся смена','var(--warn)'] : ['Свободен(на)','var(--ok)'];
+    return '<div class="item" style="border-top:1px solid var(--line)">'+avatar(p.name,36)+'<div class="col" style="flex:1;gap:1px"><b style="font-size:15px">'+esc(p.name)+'</b>'+
+      '<span class="small muted">Смена '+esc(p.shift)+(p.busy.length ? ' · банкеты: '+p.busy.map(b => esc(b.start)+'–'+esc(b.end)+(b.live?' (идёт)':b.finished?' (закончил)':'')).join(', ') : '')+'</span>'+
+      (p.now ? '<span class="small" style="font-weight:700">'+esc(p.now)+'</span>' : '')+'</div><span class="small" style="flex-shrink:0;font-weight:800;color:'+st[1]+'">'+st[0]+'</span></div>';
+  }).join('')+'</div>';
 }
 function viewAssign(){
   const A = S.assign, b = A.ban;
@@ -789,7 +902,8 @@ function banRangeDates(){ const t = S.today; return S.banRange==='tomorrow' ? [a
 async function load(){
   const t = S.sub || S.tab, pid = S.parkId, d = S.date || S.today;
   try {
-    if(t==='home') S.data.home = await api('home', {parkId:pid});
+    if(t==='home') S.data.home = await api(isMgr() ? 'mgrHome' : 'home', {parkId:pid});
+    if(t==='held') S.data.held = await api('heldBanquets', {parkId:pid, month: S.month || S.today.slice(0,7)});
     if(t==='report') S.data.report = await api('home', {parkId:pid});
     if(t==='review') S.data.review = await api('reports', {parkId:pid, date:d, status: S.filter==='new'?'new':''});
     if(t==='reviewList') S.data.review = await api('reports', {parkId:pid, date:d, status: S.filter==='new'?'new':''});
@@ -912,13 +1026,34 @@ const A = {
   toggleShift: () => { S.showAddShift = !S.showAddShift; render(); },
   addShift: () => run('Сохраняем смену…', async () => { await api('saveShift', {parkId:S.parkId, date:S.date||S.today, tgId:val('shPerson'), start:val('shStart'), end:val('shEnd')}); toast('Смена сохранена'); S.showAddShift=false; await load(); }),
   delShift: d => confirmBox('Удалить смену?', () => run('Удаляем…', async () => { await api('deleteShift',{id:d.v}); await load(); })),
-  newBan: () => { S.banForm = {date:S.today, need:2}; render(); },
-  editBan: d => { const b = S.data.banquets.find(x => x.id===d.v); S.banForm = Object.assign({}, b); render(); },
+  newBan: () => run('Открываем…', async () => { if(!(S.data.home && S.data.home.options) && !S.banOpts){ const h = await api('mgrHome', {parkId:S.parkId}); S.banOpts = h.options; } S.banForm = newForm(); S.avail = null; S.banAddEx = false; render(); window.scrollTo(0,0); }),
+  editBan: d => run('Открываем…', async () => { if(!(S.data.home && S.data.home.options) && !S.banOpts){ const h = await api('mgrHome', {parkId:S.parkId}); S.banOpts = h.options; } const b = S.data.banquets.find(x => x.id===d.v); S.banForm = formFromBan(b); S.avail = null; S.banAddEx = false; render(); window.scrollTo(0,0); }),
+  banStart: d => run('Отмечаем начало…', async () => { const r = await api('banquetStart', {id:d.v}); haptic('success'); toast('Банкет начат в '+r.startedAt+' — менеджер видит ✅'); S.data.banquets = null; render(); await load(); }),
+  banFinish: d => confirmBox('Банкет закончился? Всем назначенным аниматорам уйдёт отметка «провёл».', () => run('Отмечаем…', async () => { const r = await api('banquetFinish', {id:d.v}); haptic('success'); toast('Банкет закончился в '+r.finishedAt+'. Старший подтвердит бонус ✅'); S.data.banquets = null; render(); await load(); })),
+  banRetime: () => { readBan(); retime(); render(); },
+  banExOpen: () => { readBan(); S.banAddEx = true; render(); },
+  banExAdd: d => { readBan(); const F = S.banForm, E = catOf().extras.find(e => e.name===d.v) || {name:d.v, mins:20};
+    if(E.noTime){ if(!F.flags.includes(E.name)) F.flags.push(E.name); if(/аниматор/i.test(E.name)) F.need = Math.min(10, F.need+1); }
+    else { const all = F.blocks.concat(F.extras).filter(x=>x.end); const t = all.length ? Math.max(...all.map(x=>toM(x.end))) : (toM(F.start) ?? 15*60);
+      F.extras.push({name:E.name, type:E.type, needChoice:!!E.type, choice:'', start:toT(t), end:toT(t+(E.mins||20)), mins:E.mins}); }
+    S.banAddEx = false; render(); },
+  banExDel: d => { readBan(); S.banForm.extras.splice(Number(d.v),1); render(); },
+  banFlagDel: d => { readBan(); S.banForm.flags.splice(Number(d.v),1); render(); },
+  banAvail: () => run('Смотрим график…', async () => { readBan(); const F = S.banForm; const all = F.blocks.concat(F.extras).filter(x => x.start && x.end);
+    const from = all.length ? all.map(x=>x.start).sort()[0] : F.start, to = all.length ? all.map(x=>x.end).sort().slice(-1)[0] : '';
+    const r = await api('availability', {parkId:S.parkId, date:F.date, start:from, end:to, exceptId:F.id||''}); r.key = F.date+from+to; S.avail = r; render(); }),
+  cancelBan: d => confirmBox('Отменить банкет? Аниматоры и старший получат сообщение.', () => run('Отменяем…', async () => { await api('cancelBanquet', {id:d.v}); toast('Банкет отменён'); S.banForm = null; S.data.banquets = null; if(S.tab==='home') S.data.home = null; render(); await load(); })),
+  mgrOpenBan: d => { S.banRange = d.v===S.today ? 'today' : d.v===addDays(S.today,1) ? 'tomorrow' : 'week'; go('banquets'); },
+  heldMonth: d => { S.month = d.v; S.data.held = null; render(); load(); },
   closeBan: () => { S.banForm = null; render(); },
   need: d => { readBan(); S.banForm.need = Math.max(1, Math.min(10, (Number(S.banForm.need)||1) + Number(d.v))); render(); },
   saveBan: () => run('Сохраняем банкет…', async () => { readBan(); const F = S.banForm;
-    await api('saveBanquet', {id:F.id, parkId:S.parkId, date:F.date, start:F.start, end:F.end, title:F.title, kids:F.kids, pack:F.pack, extras:F.extras, need:F.need, comment:F.comment});
-    toast(F.id ? 'Банкет обновлён' : 'Банкет загружен ✅'); S.banForm = null; S.data.banquets = null; render(); await load(); }),
+    if(!F.pack) throw new Error('Выбери пакет');
+    const P = {blocks: F.blocks.map(b => ({name:b.name, choice:b.choice, start:b.start, end:b.end, needChoice:b.needChoice})), extras: F.extras.map(x => ({name:x.name, choice:x.choice, start:x.start, end:x.end, needChoice:x.needChoice}))};
+    if(!P.blocks.length && !P.extras.length) throw new Error('Добавь тайминг: выбери пакет или доп. услугу');
+    await api('saveBanquet', {id:F.id, parkId:S.parkId, date:F.date, title:F.title, kids:F.kids, pack:F.pack, theme:F.theme, need:F.need, comment:F.comment,
+      customer:F.customer, age:F.age, seating:F.seating, lang:F.lang, character:F.character, program:P, extraFlags:F.flags});
+    toast(F.id ? 'Банкет обновлён' : 'Банкет загружен — старший получил уведомление ✅'); S.banForm = null; S.data.banquets = null; if(S.tab==='home') S.data.home = null; render(); await load(); }),
   openAssign: d => run('Загружаем команду…', async () => { await startAssign(S.data.banquets.find(x => x.id===d.v)); }),
   closeAssign: () => { S.assign = null; render(); if(!S.data.banquets) load(); },
   toggleA: d => { const s = S.assign.sel, i = s.indexOf(d.v); if(i>=0) s.splice(i,1); else s.push(d.v); render(); },
@@ -962,7 +1097,23 @@ async function startAssign(b){
 }
 function keepSwap(){ const W = S.swap; if($('swReason')) W.reason = val('swReason'); if($('swShift')) W.shiftId = val('swShift'); if($('swDate')) W.date = val('swDate'); if($('swRepl')) W.repl = val('swRepl'); }
 function keepInc(){ const I = S.inc; if($('incPlace')) I.place = val('incPlace'); if($('incText')) I.text = val('incText'); }
-function readBan(){ const F = S.banForm; F.date=val('bDate'); F.start=val('bStart'); F.end=val('bEnd'); F.title=val('bTitle'); F.kids=val('bKids'); F.pack=val('bPack'); F.extras=val('bExtras'); F.comment=val('bComment'); }
+function readBan(){ const F = S.banForm; if(!$('bDate')) return;
+  F.date=val('bDate'); F.start=val('bStart'); F.title=val('bTitle'); F.kids=val('bKids'); F.theme=val('bTheme'); F.comment=val('bComment');
+  F.customer=val('bCustomer'); F.age=val('bAge'); F.seating=val('bSeat'); F.lang=val('bLang'); F.character=val('bChar');
+  F.blocks.forEach((b,i) => { if($('bb'+i+'c')) b.choice=val('bb'+i+'c'); b.start=val('bb'+i+'s'); b.end=val('bb'+i+'e'); });
+  F.extras.forEach((x,i) => { if($('be'+i+'c')) x.choice=val('be'+i+'c'); x.start=val('be'+i+'s'); x.end=val('be'+i+'e'); }); }
+function formFromBan(b){
+  const P = b.program || {}, K = catOf();
+  const F = newForm({id:b.id, date:b.date, start:b.start, title:b.title, kids:b.kids, pack:b.pack, theme:b.theme, need:b.need||1, comment:b.comment,
+    customer:b.customer, age:b.age, seating:b.seating, lang:b.lang||'Русский', character:b.character});
+  F.blocks = (P.blocks||[]).map(x => { const pb = (K.packs.find(p=>p.name===b.pack)||{blocks:[]}).blocks.find(y => y.name===x.name) || {}; return Object.assign({type:pb.choice||'', needChoice:!!pb.choice}, x); });
+  F.extras = (P.extras||[]).map(x => Object.assign({}, x));
+  const timed = F.extras.map(x=>x.name);
+  F.flags = String(b.extras||'').split(',').map(x=>x.trim()).filter(x => x && !timed.includes(x));
+  if(!P.blocks && b.pack) setPackKeep(F, b.pack);
+  return F;
+}
+function setPackKeep(F, name){ const keep = S.banForm; S.banForm = F; setPack(name); S.banForm = keep; }
 function confirmBox(text, fn){ if(tg && tg.showConfirm && tg.isVersionAtLeast && tg.isVersionAtLeast('6.2')) tg.showConfirm(text, ok => { if(ok) fn(); }); else if(window.confirm(text)) fn(); }
 
 async function register(body){
@@ -978,6 +1129,7 @@ async function register(body){
 const C = {
   park: el => { S.parkId = el.value; S.data = {}; go(S.tab); },
   date: el => { if(el.value){ S.date = el.value; S.data[S.tab] = null; render(); load(); } },
+  banPack: el => { readBan(); setPack(el.value); render(); },
   rAfisha: el => { keepReport(); S.report.afishaId = el.value; render(); },
   chk: el => { const i = Number(el.dataset.v), c = S.report.checks; if(el.checked){ if(!c.includes(i)) c.push(i); } else c.splice(c.indexOf(i),1); },
   swShift: el => { keepSwap(); S.swap.shiftId = el.value; const s = S.data.swap.shifts.find(x => x.id===el.value); S.swap.date = s ? s.date : null; render(); },
